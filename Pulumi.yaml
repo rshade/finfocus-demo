@@ -80,16 +80,29 @@ resources:
       tags:
         Name: finfocus-legacy-volume
 
+  # T2 instance to demonstrate t3 upgrade recommendation
   legacy-instance:
     type: aws:ec2:Instance
     properties:
-      instanceType: t2.micro
+      instanceType: t2.medium
       ami: ${amiId}
       subnetId: ${demo-subnet.id}
       vpcSecurityGroupIds:
         - ${demo-sg.id}
       tags:
         Name: finfocus-legacy-instance
+
+  # Larger instance to show cost difference
+  demo-instance-large:
+    type: aws:ec2:Instance
+    properties:
+      instanceType: t3.large
+      ami: ${amiId}
+      subnetId: ${demo-subnet.id}
+      vpcSecurityGroupIds:
+        - ${demo-sg.id}
+      tags:
+        Name: finfocus-demo-instance-large
 
   # Billing coverage: each resource below is a case the baseline cannot show.
 
@@ -255,6 +268,7 @@ resources:
         fn::stringAsset: Hello from finfocus-demo
 
 outputs:
+  largeInstanceId: ${demo-instance-large.id}
   instanceId: ${demo-instance.id}
   legacyInstanceId: ${legacy-instance.id}
   legacyVolumeId: ${legacy-volume.id}
