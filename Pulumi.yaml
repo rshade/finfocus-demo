@@ -84,7 +84,7 @@ resources:
   legacy-instance:
     type: aws:ec2:Instance
     properties:
-      instanceType: t2.medium
+      instanceType: t2.large
       ami: ${amiId}
       subnetId: ${demo-subnet.id}
       vpcSecurityGroupIds:
