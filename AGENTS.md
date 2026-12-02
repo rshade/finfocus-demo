@@ -53,6 +53,20 @@ The cost estimation workflow (`cost-estimate.yml`) does the following:
    - Check that the plan file is not empty
    - Verify the plugin was installed successfully
 
+5. **Analyzer Mode Preview Fails with `no language plugin 'pulumi-language-finfocus'`**
+   - Pulumi 3.270.0+ launches a policy pack through `pulumi-language-finfocus`
+     and no longer falls back to `pulumi-analyzer-policy-finfocus`
+   - finfocus-action v2.1.0 only installs the legacy entry, so
+     `analyzer-mode.yml` pins Pulumi 3.268.0 and `renovate.json` disables
+     Renovate updates to that pin. Don't merge a Renovate bump of it while the
+     analyzer check is red
+   - finfocus-action#166 installs the language host for finfocus v0.5.4+.
+     Remove the pin and the Renovate rule once a v2 release includes it
+   - Reproduce without AWS: an empty Pulumi YAML project on a local backend,
+     plus a policy pack dir holding `PulumiPolicy.yaml` (`runtime: finfocus`)
+     and the finfocus binary under both entry names, then
+     `pulumi preview --policy-pack <dir>`
+
 ### Debugging Tips
 
 1. The finfocus-action now includes extensive logging. Look for:
@@ -74,7 +88,7 @@ After making changes to `finfocus-action`:
 1. Rebuild the dist: `cd ../finfocus-action && npm run build`
 2. `dist/` is committed on `main`; release-please cuts releases and moves the
    `v2` / `v2.x` / `v2.x.y` tags
-3. `cost-estimate.yml` pins an exact release (`@v2.0.0`); `analyzer-mode.yml`
+3. `cost-estimate.yml` pins an exact release (`@v2.1.0`); `analyzer-mode.yml`
    tracks the major tag (`@v2`). Bump the pin after a new release
 
 ### v2 Breaking Changes
