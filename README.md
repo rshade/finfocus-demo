@@ -27,20 +27,27 @@ On that PR you will find:
 
 ## How the Demo Is Set Up
 
-`main` holds a small Pulumi YAML program in `us-east-1`:
+`main` holds a small baseline Pulumi YAML program in `us-east-1`:
 
 - VPC, subnet and security group
 - 20 GB gp3 EBS volume and a `t3.micro` EC2 instance
-- A legacy 8 GB gp2 volume and a `t2.micro` EC2 instance
+- A legacy 8 GB gp2 EBS volume and a legacy `t2.micro` EC2 instance
 
-The legacy resources give finfocus something to recommend (gp2 to gp3, `t2`
-to `t3`, and Graviton for the `t3.micro`). This baseline is deployed and left
-running, about $18.46/month, so actual-cost reporting has real spend to read.
+The legacy resources give finfocus something to recommend: gp2 to gp3 and
+`t2` to `t3`. The `t3.micro` adds a Graviton recommendation.
 
 PR #1 changes it the way a real infrastructure PR would. It resizes the legacy
-instance from `t2.micro` to `t2.large` and adds a `t3.large` instance. The
-workflows only run `pulumi preview` against a local backend, so PR #1 never
-deploys anything.
+instance to a `t2.large` and adds a `t3.large` instance, which give finfocus a
+larger change to price.
+
+### The Deployed Stack
+
+The workflows only run `pulumi preview`, against a fresh stack in the local
+file backend, so they never create anything. Separately, `main` is deployed as
+the `dev` stack in Pulumi Cloud and stays up, so billing sources such as AWS
+Cost Explorer and CloudZero have real spend on these resources to report. No
+workflow runs `pulumi up`: the deployed stack changes only when someone deploys
+`main` outside CI.
 
 ## Workflows
 
@@ -61,9 +68,9 @@ Each workflow runs:
 
 Each run has two jobs:
 
-- **`release`** uses the released action: `@v2.1.0` in standard mode and
-  the `@v2` major tag in analyzer mode. This is what users get, and it owns
-  the PR comment
+- **`release`** uses the released action: an exact release tag in standard
+  mode and the `@v2` major tag in analyzer mode. This is what users get, and
+  it owns the PR comment
 - **`action-main`** uses `rshade/finfocus-action@main` as an early warning for
   unreleased changes. It is allowed to fail without failing the run
 
@@ -132,7 +139,8 @@ logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 
 ## Notes
 
-- Uses the local Pulumi file backend, so no Pulumi Cloud account is needed
+- The workflows use the local Pulumi file backend, so running them needs no
+  Pulumi Cloud account. Only the deployed `dev` stack lives in Pulumi Cloud
 - Analyzer mode on Pulumi 3.269.0 and later needs finfocus-action v2.1.1 or
   later and finfocus v0.5.4 or later, which install the
   `pulumi-language-finfocus` language host
