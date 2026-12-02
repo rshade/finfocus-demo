@@ -75,6 +75,28 @@ resources:
       tags:
         Name: finfocus-demo-instance
 
+  legacy-volume:
+    type: aws:ebs:Volume
+    properties:
+      availabilityZone: us-east-1a
+      size: 8
+      type: gp2
+      tags:
+        Name: finfocus-legacy-volume
+
+  legacy-instance:
+    type: aws:ec2:Instance
+    properties:
+      instanceType: t2.micro
+      ami: ${ami.id}
+      subnetId: ${demo-subnet.id}
+      vpcSecurityGroupIds:
+        - ${demo-sg.id}
+      tags:
+        Name: finfocus-legacy-instance
+
 outputs:
   instanceId: ${demo-instance.id}
+  legacyInstanceId: ${legacy-instance.id}
+  legacyVolumeId: ${legacy-volume.id}
   vpcId: ${demo-vpc.id}
