@@ -32,8 +32,8 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
 
-      # Pulumi 3.270.0 removed the pulumi-analyzer-policy-<runtime> fallback that analyzer mode relies on
-      # (rshade/finfocus#1895). Remove this pin when finfocus ships a pulumi-language-finfocus plugin.
+      # Pulumi 3.269.0+ launches the policy pack through pulumi-language-finfocus, which
+      # finfocus-action installs from v2.1.1 (rshade/finfocus-action#166)
       - name: Install Pulumi CLI
         uses: pulumi/actions@v7
         with:
