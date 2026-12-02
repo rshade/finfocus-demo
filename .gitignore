@@ -1,0 +1,4 @@
+# Written by finfocus when analyzer mode runs locally
+.finfocus/last-cost-summary.json
+# Written by the finfocus recorder plugin
+recorded_data/

@@ -68,8 +68,9 @@ Each workflow runs:
 
 Each run has two jobs:
 
-- **`release`** uses the pinned release (`@v2.1.0`). This is what
-  users get, and it owns the PR comment
+- **`release`** uses the released action: an exact release tag in standard
+  mode and the `@v2` major tag in analyzer mode. This is what users get, and
+  it owns the PR comment
 - **`action-main`** uses `rshade/finfocus-action@main` as an early warning for
   unreleased changes. It is allowed to fail without failing the run
 
@@ -140,6 +141,10 @@ logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 
 - The workflows use the local Pulumi file backend, so running them needs no
   Pulumi Cloud account. Only the deployed `dev` stack lives in Pulumi Cloud
+- Analyzer mode on Pulumi 3.269.0 and later needs finfocus-action v2.1.1 or
+  later and finfocus v0.5.4 or later, which install the
+  `pulumi-language-finfocus` language host
+  ([finfocus-action#166](https://github.com/rshade/finfocus-action/pull/166))
 - AWS OIDC provides short-lived credentials, so no static keys are stored
 - The `aws-public` plugin uses public AWS list prices
 - Local helper scripts for finfocus development (`run-analyzer-preview.sh`,
