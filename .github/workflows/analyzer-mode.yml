@@ -55,7 +55,7 @@ jobs:
       - name: Setup FinFocus Analyzer Mode (release)
         id: finfocus-release
         if: matrix.channel == 'release'
-        uses: rshade/finfocus-action@v2
+        uses: rshade/finfocus-action@v3
         with:
           analyzer-mode: "true"
           install-plugins: aws-public
