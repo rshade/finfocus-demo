@@ -30,13 +30,24 @@ On that PR you will find:
 `main` holds a small baseline Pulumi YAML program in `us-east-1`:
 
 - VPC, subnet and security group
-- 20 GB gp3 EBS volume
-- `t3.micro` EC2 instance
+- 20 GB gp3 EBS volume and a `t3.micro` EC2 instance
+- A legacy 8 GB gp2 EBS volume and a legacy `t2.micro` EC2 instance
 
-PR #1 changes it the way a real infrastructure PR would. It adds a legacy
-`t2.large` instance and a `t3.large` instance, which give finfocus something
-to price and something to recommend. Only `pulumi preview` runs; nothing is
-ever deployed.
+The legacy resources give finfocus something to recommend: gp2 to gp3 and
+`t2` to `t3`. The `t3.micro` adds a Graviton recommendation.
+
+PR #1 changes it the way a real infrastructure PR would. It resizes the legacy
+instance to a `t2.large` and adds a `t3.large` instance, which give finfocus a
+larger change to price.
+
+### The Deployed Stack
+
+The workflows only run `pulumi preview`, against a fresh stack in the local
+file backend, so they never create anything. Separately, `main` is deployed as
+the `dev` stack in Pulumi Cloud and stays up, so billing sources such as AWS
+Cost Explorer and CloudZero have real spend on these resources to report. No
+workflow runs `pulumi up`: the deployed stack changes only when someone deploys
+`main` outside CI.
 
 ## Workflows
 
@@ -127,7 +138,8 @@ logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 
 ## Notes
 
-- Uses the local Pulumi file backend, so no Pulumi Cloud account is needed
+- The workflows use the local Pulumi file backend, so running them needs no
+  Pulumi Cloud account. Only the deployed `dev` stack lives in Pulumi Cloud
 - AWS OIDC provides short-lived credentials, so no static keys are stored
 - The `aws-public` plugin uses public AWS list prices
 - Local helper scripts for finfocus development (`run-analyzer-preview.sh`,
