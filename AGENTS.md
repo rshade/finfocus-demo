@@ -54,14 +54,15 @@ The cost estimation workflow (`cost-estimate.yml`) does the following:
    - Verify the plugin was installed successfully
 
 5. **Analyzer Mode Preview Fails with `no language plugin 'pulumi-language-finfocus'`**
-   - Pulumi 3.270.0+ launches a policy pack through `pulumi-language-finfocus`
+   - Pulumi 3.269.0+ launches a policy pack through `pulumi-language-finfocus`
      and no longer falls back to `pulumi-analyzer-policy-finfocus`
-   - finfocus-action v2.1.0 only installs the legacy entry, so
-     `analyzer-mode.yml` pins Pulumi 3.268.0 and `renovate.json` disables
-     Renovate updates to that pin. Don't merge a Renovate bump of it while the
-     analyzer check is red
-   - finfocus-action#166 installs the language host for finfocus v0.5.4+.
-     Remove the pin and the Renovate rule once a v2 release includes it
+     (pulumi/pulumi#24784)
+   - finfocus-action v2.1.1 (finfocus-action#166) installs that entry, and
+     only for finfocus v0.5.4+: an older finfocus fails when launched under
+     that name, even on Pulumi 3.268.0
+   - Renovate bumps `pulumi-version` in `analyzer-mode.yml`. #14 and #15 were
+     merged with the analyzer check red, which broke the weekly run until
+     v2.1.1; don't merge a bump while that check is red
    - Reproduce without AWS: an empty Pulumi YAML project on a local backend,
      plus a policy pack dir holding `PulumiPolicy.yaml` (`runtime: finfocus`)
      and the finfocus binary under both entry names, then
