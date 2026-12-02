@@ -197,7 +197,7 @@ The script runs 11 test sections organized into four parts:
 **Part A -- Output-level verification via aws-public (real pricing):**
 
 | Test | What it checks |
-|------|----------------|
+| --- | --- |
 | 1 | `resourceType` populated for every resource in JSON output |
 | 2 | `adapter` field identifies pricing source (aws-public vs estimate) |
 | 3 | `resourceType` values use Pulumi type token format |
@@ -207,7 +207,7 @@ The script runs 11 test sections organized into four parts:
 **Part B -- Proto-level verification via recorder (request inspection):**
 
 | Test | What it checks |
-|------|----------------|
+| --- | --- |
 | 6 | Enriched tags in gRPC request: provider, resource_type, sku, region |
 | 7 | User-defined tags (e.g. Name) preserved alongside enriched tags |
 | 8 | SKU values match expected instance types from Pulumi.yaml |
@@ -215,14 +215,14 @@ The script runs 11 test sections organized into four parts:
 **Part C -- Data quality checks on aws-public output:**
 
 | Test | What it checks |
-|------|----------------|
+| --- | --- |
 | 9 | Breakdown field contains pricing details for priced resources |
 | 10 | Cost period sanity: dailyCosts length, date ordering, costPeriod |
 
 **Part D -- Projected cost (informational):**
 
 | Test | What it checks |
-|------|----------------|
+| --- | --- |
 | 11 | Projected cost output (expected empty when no pending changes) |
 
 ### Expected Output
