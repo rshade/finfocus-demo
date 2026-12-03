@@ -19,8 +19,10 @@ The cost estimation workflow (`cost-estimate.yml`) does the following:
 1. Checkout code
 2. Configure AWS credentials via OIDC
 3. Install Pulumi CLI
-4. Run `pulumi preview --json` to generate plan
-5. Run `finfocus-action` which:
+4. Log in to Pulumi Cloud via OIDC (`pulumi/auth-actions`) and select the
+   deployed `dev` stack
+5. Run `pulumi preview --json` against that stack to generate plan
+6. Run `finfocus-action` which:
    - Downloads and installs `finfocus` CLI
    - Installs plugins (e.g., `aws-public`)
    - Runs cost analysis on the plan JSON
@@ -38,6 +40,10 @@ fails, let it fail visibly.
 
 1. **Pulumi Preview Fails**
    - Check AWS OIDC credentials are configured
+   - A failed Pulumi Cloud login means the `PULUMI_ORG` secret is missing or
+     the Pulumi Cloud OIDC issuer policy does not allow the run's subject
+     (`repo:rshade/finfocus-demo:pull_request` or `...:ref:refs/heads/main`).
+     Fork PRs get no OIDC token at all
    - Verify `Pulumi.yaml` is valid
    - Check that required Pulumi plugins are available
 
