@@ -42,12 +42,12 @@ larger change to price.
 
 ### The Deployed Stack
 
-The workflows only run `pulumi preview`, against a fresh stack in the local
-file backend, so they never create anything. Separately, `main` is deployed as
-the `dev` stack in Pulumi Cloud and stays up, so billing sources such as AWS
-Cost Explorer and CloudZero have real spend on these resources to report. No
-workflow runs `pulumi up`: the deployed stack changes only when someone deploys
-`main` outside CI.
+`main` is deployed as the `dev` stack in Pulumi Cloud and stays up, so billing
+sources such as AWS Cost Explorer and CloudZero have real spend on these
+resources to report. The workflows only run `pulumi preview` against that
+stack, so a pull request's cost comment shows its change against what is
+actually deployed. No workflow runs `pulumi up`: the deployed stack changes only
+when someone deploys `main` outside CI.
 
 ## Workflows
 
@@ -139,8 +139,12 @@ logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 
 ## Notes
 
-- The workflows use the local Pulumi file backend, so running them needs no
-  Pulumi Cloud account. Only the deployed `dev` stack lives in Pulumi Cloud
+- The workflows log in to Pulumi Cloud with OIDC
+  ([`pulumi/auth-actions`](https://github.com/pulumi/auth-actions)), so no
+  Pulumi token is stored. They need a `PULUMI_ORG` repository secret and a
+  Pulumi Cloud OIDC issuer policy that grants a token to the subjects
+  `repo:rshade/finfocus-demo:ref:refs/heads/main` (scheduled and manual runs)
+  and `repo:rshade/finfocus-demo:pull_request`
 - Analyzer mode on Pulumi 3.269.0 and later needs finfocus-action v2.1.1 or
   later and finfocus v0.5.4 or later, which install the
   `pulumi-language-finfocus` language host

@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     # action-main runs unreleased finfocus-action code as an early warning; it may fail without failing the run
     continue-on-error: ${{ matrix.channel == 'action-main' }}
+    env:
+      # Resolves the bare stack name "dev" in the org that owns the deployed stack
+      PULUMI_DEFAULT_ORGANIZATION: ${{ secrets.PULUMI_ORG }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,18 +42,27 @@ jobs:
         with:
           pulumi-version: 3.279.0
 
-      - name: Login to Pulumi local backend
-        run: pulumi login --local
+      # Previews run against the deployed dev stack in Pulumi Cloud. OIDC trades
+      # the job's GitHub token for a short-lived Pulumi token, so no Pulumi token
+      # is stored. PULUMI_ORG is a secret so the org name is masked in the logs.
+      # The stack lives in a personal account, whose org name is also the user
+      # login that a personal token is scoped to.
+      - name: Authenticate to Pulumi Cloud via OIDC
+        uses: pulumi/auth-actions@v2
+        with:
+          organization: ${{ secrets.PULUMI_ORG }}
+          requested-token-type: urn:pulumi:token-type:access_token:personal
+          scope: user:${{ secrets.PULUMI_ORG }}
+          # A personal token reaches the whole account; keep it short-lived
+          token-expiration: 1800
 
       - name: Install AWS Pulumi plugin
         run: pulumi plugin install resource aws 7.51.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Initialize stack
-        run: pulumi stack init dev --non-interactive || pulumi stack select dev
-        env:
-          PULUMI_CONFIG_PASSPHRASE: ""
+      - name: Select the deployed stack
+        run: pulumi stack select dev
 
       - name: Setup FinFocus Analyzer Mode (release)
         id: finfocus-release
@@ -78,5 +90,3 @@ jobs:
           comment-on-pr: ${{ github.event_name == 'pull_request' && matrix.channel == 'release' }}
           # Explicitly pass the policy pack path for reliable integration
           policyPacks: ${{ steps.finfocus-release.outputs.policy-pack-path || steps.finfocus-main.outputs.policy-pack-path }}
-        env:
-          PULUMI_CONFIG_PASSPHRASE: ""
