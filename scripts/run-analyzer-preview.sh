@@ -7,10 +7,11 @@
 #
 # The script isolates the demo to use only the aws-public pricing plugin by
 # setting FINFOCUS_HOME to a demo-specific directory (~/.finfocus/demo) that
-# symlinks only aws-public. This avoids recorder plugin noise in demo output.
+# symlinks only the newest installed aws-public. This avoids recorder plugin
+# noise in demo output.
 #
 # Prerequisites:
-#   - finfocus binary built (make build in finfocus repo)
+#   - finfocus v0.5.4+ binary (make build in finfocus repo)
 #   - aws-public plugin installed (finfocus plugin install aws-public)
 #   - pulumi CLI on PATH
 #   - AWS credentials configured
@@ -34,8 +35,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 POLICY_PACK_DIR="${HOME}/.finfocus/analyzer"
-POLICY_PACK_BINARY="${POLICY_PACK_DIR}/pulumi-analyzer-policy-finfocus"
 POLICY_YAML="${POLICY_PACK_DIR}/PulumiPolicy.yaml"
+# Pulumi before 3.270 launches pulumi-analyzer-policy-finfocus for the 'finfocus'
+# policy runtime; 3.270+ launches the language host pulumi-language-finfocus.
+# Mirrors setupAnalyzerMode in finfocus-action.
+POLICY_PACK_ENTRIES=(pulumi-analyzer-policy-finfocus pulumi-language-finfocus)
+LANGUAGE_HOST_MIN_VERSION="0.5.4"
 
 # Demo-specific FINFOCUS_HOME — contains only the aws-public plugin (no recorder).
 # This keeps demo output clean by preventing the recorder plugin from loading.
@@ -72,6 +77,13 @@ fi
 
 info "Using finfocus: ${FINFOCUS}"
 
+FINFOCUS_VERSION="$("${FINFOCUS}" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+[[ -n "${FINFOCUS_VERSION}" ]] || die "Could not read the version from '${FINFOCUS} --version'."
+if [[ "$(printf '%s\n' "${LANGUAGE_HOST_MIN_VERSION}" "${FINFOCUS_VERSION}" | sort -V | head -n 1)" != "${LANGUAGE_HOST_MIN_VERSION}" ]]; then
+  die "finfocus ${FINFOCUS_VERSION} cannot run as pulumi-language-finfocus; v${LANGUAGE_HOST_MIN_VERSION}+ is required."
+fi
+info "finfocus version: ${FINFOCUS_VERSION}"
+
 # ---------------------------------------------------------------------------
 # Set up policy pack directory
 # ---------------------------------------------------------------------------
@@ -81,19 +93,18 @@ if [[ ! -d "${POLICY_PACK_DIR}" ]]; then
   mkdir -p "${POLICY_PACK_DIR}"
 fi
 
-if [[ ! -f "${POLICY_YAML}" ]]; then
-  info "Writing PulumiPolicy.yaml"
-  cat > "${POLICY_YAML}" <<'EOF'
-runtime: finfocus
-name: finfocus
-version: 0.3.0
-EOF
-fi
+info "Writing PulumiPolicy.yaml (version ${FINFOCUS_VERSION})"
+printf 'runtime: finfocus\nname: finfocus\nversion: %s\n' "${FINFOCUS_VERSION}" > "${POLICY_YAML}"
 
-# Always sync the binary to ensure we're using the current build
-info "Syncing policy pack binary from: ${FINFOCUS}"
-cp "${FINFOCUS}" "${POLICY_PACK_BINARY}"
-chmod +x "${POLICY_PACK_BINARY}"
+# Always sync the binary to ensure we're using the current build. Remove each
+# entry first: cp writes through an existing symlink (finfocus analyzer install
+# and the finfocus integration tests create them).
+for entry in "${POLICY_PACK_ENTRIES[@]}"; do
+  info "Syncing ${entry} from: ${FINFOCUS}"
+  rm -f "${POLICY_PACK_DIR}/${entry}"
+  cp "${FINFOCUS}" "${POLICY_PACK_DIR}/${entry}"
+  chmod +x "${POLICY_PACK_DIR}/${entry}"
+done
 
 # ---------------------------------------------------------------------------
 # Set up demo-specific FINFOCUS_HOME (aws-public only, no recorder)
@@ -104,23 +115,16 @@ chmod +x "${POLICY_PACK_BINARY}"
 # we get clean cost-only output.
 # ---------------------------------------------------------------------------
 
-if [[ ! -d "${DEMO_HOME}/plugins" ]]; then
-  info "Creating demo FINFOCUS_HOME: ${DEMO_HOME}"
-  mkdir -p "${DEMO_HOME}/plugins"
-fi
+AWS_PUBLIC_SRC="${GLOBAL_PLUGINS_DIR}/aws-public"
+[[ -d "${AWS_PUBLIC_SRC}" ]] \
+  || die "aws-public plugin not found at ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
 
-# Write a config.yaml that lists only the aws-public plugin
-if [[ ! -f "${DEMO_HOME}/config.yaml" ]]; then
-  info "Writing demo config.yaml"
-  cat > "${DEMO_HOME}/config.yaml" <<'EOF'
-installed_plugins:
-    - name: aws-public
-      url: github.com/rshade/finfocus-plugin-aws-public
-      version: v0.1.5
-EOF
-fi
+AWS_PUBLIC_VERSION="$(find "${AWS_PUBLIC_SRC}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1)"
+[[ -n "${AWS_PUBLIC_VERSION}" ]] \
+  || die "No installed aws-public version under ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
 
-# Populate the demo plugins dir with real directories + per-file symlinks.
+# Rebuild the demo plugin dir on every run so versions removed from the global
+# plugin dir do not linger as dangling symlinks.
 #
 # NOTE: The finfocus registry uses os.ReadDir + DirEntry.IsDir() to discover
 # plugins. In Go, DirEntry.IsDir() returns false for directory-level symlinks
@@ -128,27 +132,23 @@ fi
 # from aws-public → ~/.finfocus/plugins/aws-public would cause the registry
 # to skip it. Instead, we create real directories and symlink only the files
 # inside so the directory walk works correctly.
-if [[ -d "${GLOBAL_PLUGINS_DIR}/aws-public" ]]; then
-  # Find the versioned subdirectory (e.g. v0.1.5)
-  for version_dir in "${GLOBAL_PLUGINS_DIR}/aws-public"/*/; do
-    version="$(basename "${version_dir}")"
-    dest_dir="${DEMO_HOME}/plugins/aws-public/${version}"
-    if [[ ! -d "${dest_dir}" ]]; then
-      info "Setting up aws-public plugin (${version}) in demo home"
-      mkdir -p "${dest_dir}"
-    fi
-    # Symlink binary and metadata; skip docs (README, LICENSE, CHANGELOG)
-    for src_file in "${version_dir}"finfocus-plugin-* "${version_dir}"plugin.metadata.json; do
-      [[ -f "${src_file}" ]] || continue
-      dest_file="${dest_dir}/$(basename "${src_file}")"
-      if [[ ! -L "${dest_file}" ]]; then
-        ln -sf "${src_file}" "${dest_file}"
-      fi
-    done
-  done
-else
-  die "aws-public plugin not found at ${GLOBAL_PLUGINS_DIR}/aws-public. Run: finfocus plugin install aws-public"
-fi
+info "Setting up aws-public plugin (${AWS_PUBLIC_VERSION}) in demo home: ${DEMO_HOME}"
+rm -rf "${DEMO_HOME}/plugins/aws-public"
+dest_dir="${DEMO_HOME}/plugins/aws-public/${AWS_PUBLIC_VERSION}"
+mkdir -p "${dest_dir}"
+
+# Symlink binary and metadata; skip docs (README, LICENSE, CHANGELOG)
+linked_binary=false
+for src_file in "${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}"/finfocus-plugin-* \
+  "${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}/plugin.metadata.json"; do
+  [[ -f "${src_file}" ]] || continue
+  ln -s "${src_file}" "${dest_dir}/$(basename "${src_file}")"
+  if [[ "$(basename "${src_file}")" == finfocus-plugin-* ]]; then
+    linked_binary=true
+  fi
+done
+[[ "${linked_binary}" == true ]] \
+  || die "No finfocus-plugin-* binary in ${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}. Reinstall: finfocus plugin install aws-public"
 
 # ---------------------------------------------------------------------------
 # Preflight checks
@@ -168,8 +168,8 @@ fi
 # Key requirements:
 #   1. --policy-pack points to the directory containing PulumiPolicy.yaml
 #   2. The policy pack directory must be in PATH so Pulumi can find
-#      'pulumi-analyzer-policy-finfocus' by name (Pulumi looks up the
-#      binary by runtime name, not just directory contents).
+#      'pulumi-analyzer-policy-finfocus' / 'pulumi-language-finfocus' by name
+#      (Pulumi looks up the binary by runtime name, not directory contents).
 # ---------------------------------------------------------------------------
 
 info "Running pulumi preview with finfocus analyzer..."
@@ -182,7 +182,7 @@ export FINFOCUS_LOG_LEVEL
 export PULUMI_CONFIG_PASSPHRASE
 export FINFOCUS_HOME="${DEMO_HOME}"
 
-# PATH must include the policy pack dir so Pulumi can find pulumi-analyzer-policy-finfocus
+# PATH must include the policy pack dir so Pulumi can find the policy pack entries
 exec env PATH="${POLICY_PACK_DIR}:${PATH}" \
   pulumi preview \
     --policy-pack "${POLICY_PACK_DIR}" \
