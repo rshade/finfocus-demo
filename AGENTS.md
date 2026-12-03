@@ -2,13 +2,15 @@
 
 ## Purpose
 
-This repository demonstrates the `finfocus-action` GitHub Action for Pulumi cost estimation. It serves as both a demo and a testing ground for the action.
+This repository demonstrates the `finfocus-action` GitHub Action for Pulumi
+cost estimation. It serves as both a demo and a testing ground for the action.
 
 ## Related Repositories
 
 - **finfocus-action**: `../finfocus-action` - The GitHub Action itself
 - **finfocus**: `../finfocus` - The CLI tool that performs cost analysis
-- **finfocus-plugin-aws-public**: `../finfocus-plugin-aws-public` - AWS pricing plugin
+- **finfocus-plugin-aws-public**: `../finfocus-plugin-aws-public` - AWS
+  pricing plugin
 
 ## Workflow Overview
 
@@ -28,7 +30,9 @@ The cost estimation workflow (`cost-estimate.yml`) does the following:
 
 ### Key Principle: Never Suppress Errors
 
-**NEVER use `|| true` to suppress errors in workflows.** This repository exists to test the finfocus-action, so we need to see actual errors. If a step fails, let it fail visibly.
+**NEVER use `|| true` to suppress errors in workflows.** This repository
+exists to test the finfocus-action, so we need to see actual errors. If a step
+fails, let it fail visibly.
 
 ### Common Failure Points
 
@@ -57,9 +61,10 @@ The cost estimation workflow (`cost-estimate.yml`) does the following:
    - Pulumi 3.269.0+ launches a policy pack through `pulumi-language-finfocus`
      and no longer falls back to `pulumi-analyzer-policy-finfocus`
      (pulumi/pulumi#24784)
-   - finfocus-action v2.1.1 (finfocus-action#166) installs that entry, and
+   - finfocus-action v2.1.1+ (finfocus-action#166) installs that entry, and
      only for finfocus v0.5.4+: an older finfocus fails when launched under
-     that name, even on Pulumi 3.268.0
+     that name, even on Pulumi 3.268.0. `scripts/run-analyzer-preview.sh`
+     installs both entries the same way
    - Renovate bumps `pulumi-version` in `analyzer-mode.yml`. #14 and #15 were
      merged with the analyzer check red, which broke the weekly run until
      v2.1.1; don't merge a bump while that check is red
@@ -88,27 +93,34 @@ After making changes to `finfocus-action`:
 
 1. Rebuild the dist: `cd ../finfocus-action && npm run build`
 2. `dist/` is committed on `main`; release-please cuts releases and moves the
-   `v2` / `v2.x` / `v2.x.y` tags
-3. `cost-estimate.yml` pins an exact release (`@v2.1.0`); `analyzer-mode.yml`
-   tracks the major tag (`@v2`). Bump the pin after a new release
+   `v3` / `v3.x` / `v3.x.y` tags
+3. `cost-estimate.yml` pins an exact release (`@v3.1.0`); `analyzer-mode.yml`
+   tracks the major tag (`@v3`). Renovate bumps both
 
-### v2 Breaking Changes
+### Breaking Changes
 
-v2.0.0 removed the budget health and scoped-budget inputs
-(`budget-alert-threshold`, `fail-on-budget-health`, `show-budget-forecast`,
-`budget-scopes`, `fail-on-budget-scope-breach`) and their outputs. Use
-`budget-amount` / `budget-currency` / `budget-period` / `budget-alerts` instead.
-Budget breach enforcement (`--exit-on-threshold`, exit code 10) only runs when
-`fail-on-cost-increase` is set, and as of v2.0.0 it never fires: the action
-writes the budget to `~/.finfocus/config.yaml`, but finfocus v0.4.x reads
-`config.hujson` (finfocus-action#109, #110). The budget shown in the PR comment
-is calculated by the action itself, not by finfocus.
+- **v3.0.0** requires finfocus v0.5.0 or later: the install step rejects
+  v0.4.x, pinned or cached. Scoring uses only the `scorer` plugin; replace
+  `jev` with `scorer` in `install-plugins` and rename `TYPESAFE_API_KEY` to
+  `SCORER_API_KEY` (finfocus-action#167)
+- **v2.0.0** removed the budget health and scoped-budget inputs
+  (`budget-alert-threshold`, `fail-on-budget-health`, `show-budget-forecast`,
+  `budget-scopes`, `fail-on-budget-scope-breach`) and their outputs. Use
+  `budget-amount` / `budget-currency` / `budget-period` / `budget-alerts`
+  instead; the action writes them to `cost.budgets` in
+  `~/.finfocus/config.hujson`
 
-### Known v2.0.0 Issues Visible in the Demo
+### finfocus Config Files
 
-- Carbon totals are 1000x too high: gCO2e summed as kg (finfocus-action#111)
-- What-if section shows a $0.00 baseline in single-resource mode
-  (finfocus-action#112)
+finfocus v0.5.x reads `config.hujson`. In `$FINFOCUS_HOME` a `config.yaml` is
+legacy: finfocus converts it to `config.hujson` once, then ignores it.
+
+Because this repo has a `Pulumi.yaml`, finfocus also reads `.finfocus/` in the
+repo as a project overlay (`config.hujson`, or `config.yaml` when that is the
+only file). An overlay replaces whole top-level sections (`cost`, `plugins`,
+`scoring`, ...) of the config the action writes, so don't commit one.
+`installed_plugins` is not an overlay key; finfocus finds plugins by scanning
+`$FINFOCUS_HOME/plugins/`.
 
 ### Testing Locally
 
@@ -116,7 +128,10 @@ You can manually test finfocus:
 
 ```bash
 # Install finfocus
-curl -sL https://github.com/rshade/finfocus/releases/download/v{version}/finfocus-v{version}-linux-amd64.tar.gz | tar xz
+VERSION="$(gh release view --repo rshade/finfocus --json tagName -q .tagName)"
+VERSION="${VERSION#v}"
+BASE=https://github.com/rshade/finfocus/releases/download
+curl -sL "$BASE/v$VERSION/finfocus-v$VERSION-linux-amd64.tar.gz" | tar xz
 
 # Install plugin
 ./finfocus plugin install aws-public
@@ -134,3 +149,7 @@ pulumi preview --json > plan.json
 - `Pulumi.dev.yaml` - Stack configuration for dev environment
 - `.github/workflows/cost-estimate.yml` - CI workflow for cost estimation
 - `.github/workflows/analyzer-mode.yml` - CI workflow for analyzer mode testing
+- `scripts/run-analyzer-preview.sh` - Local `pulumi preview` with the finfocus
+  analyzer, using only the newest installed `aws-public` plugin
+- `scripts/verify-tag-enrichment.sh` - Local E2E check of tag enrichment
+  against the deployed `dev` stack
