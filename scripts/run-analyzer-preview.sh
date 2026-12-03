@@ -153,11 +153,17 @@ rm -rf "${DEMO_HOME}/plugins/aws-public"
 dest_dir="${DEMO_HOME}/plugins/aws-public/${AWS_PUBLIC_VERSION}"
 mkdir -p "${dest_dir}"
 
-# Symlink binary and metadata; skip docs (README, LICENSE, CHANGELOG)
-for src_file in "${AWS_PUBLIC_DIR}"/finfocus-plugin-* "${AWS_PUBLIC_DIR}/plugin.metadata.json"; do
-  [[ -f "${src_file}" ]] || continue
-  ln -s "${src_file}" "${dest_dir}/$(basename "${src_file}")"
+# Symlink the binary finfocus selected, the region binaries and metadata beside
+# it; skip docs (README, LICENSE, CHANGELOG)
+for src_file in "${AWS_PUBLIC_BINARY}" "${AWS_PUBLIC_DIR}"/finfocus-plugin-* \
+  "${AWS_PUBLIC_DIR}/plugin.metadata.json"; do
+  dest_file="${dest_dir}/$(basename "${src_file}")"
+  if [[ -f "${src_file}" && ! -e "${dest_file}" ]]; then
+    ln -s "${src_file}" "${dest_file}"
+  fi
 done
+[[ -x "${dest_dir}/$(basename "${AWS_PUBLIC_BINARY}")" ]] \
+  || die "Could not link the aws-public binary ${AWS_PUBLIC_BINARY} into ${dest_dir}."
 
 # ---------------------------------------------------------------------------
 # Preflight checks
