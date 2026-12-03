@@ -7,7 +7,7 @@
 #   - finfocus binary built (make build in finfocus repo)
 #   - aws-public plugin installed
 #   - recorder plugin installed (make install-recorder in finfocus repo)
-#   - AWS credentials configured (for pulumi state access)
+#   - Pulumi Cloud login with access to the deployed dev stack
 #   - pulumi CLI on PATH
 #   - jq installed
 #
@@ -306,7 +306,7 @@ section "Recorder pass: capturing proto-level requests"
 
 echo "  Running: finfocus cost actual --stack $STACK --adapter recorder ..."
 # FINFOCUS_CACHE_TTL=0 disables the cache so every request reaches the recorder,
-# wherever FINFOCUS_HOME / FINFOCUS_CACHE_DIR put the cache file
+# wherever finfocus keeps the cache file
 FINFOCUS_CACHE_TTL=0 \
 FINFOCUS_RECORDER_OUTPUT_DIR="$RECORD_DIR" \
 FINFOCUS_RECORDER_MOCK_RESPONSE="true" \
@@ -412,49 +412,53 @@ section "Test 8: SKU values match expected instance types"
 if [[ "$RECORDER_OK" == "true" ]]; then
     # Expected SKUs come from the deployed stack, not Pulumi.yaml: the branch
     # being tested may define resources that were never deployed
-    mapfile -t EXPECTED_SKUS < <(pulumi stack export --stack "$STACK" | jq -r '
+    EXPECTED_SKUS=()
+    while IFS= read -r sku; do
+        EXPECTED_SKUS+=("$sku")
+    done < <(pulumi stack export --stack "$STACK" | jq -r '
         .deployment.resources[]
         | if .type == "aws:ec2/instance:Instance" then .outputs.instanceType
           elif .type == "aws:ebs/volume:Volume" then .outputs.type
           else empty end' | sort -u)
+
     if [[ ${#EXPECTED_SKUS[@]} -eq 0 ]]; then
         fail "No instance or volume types found in 'pulumi stack export --stack $STACK'"
     else
         pass "Expected SKUs from stack state: ${EXPECTED_SKUS[*]}"
-    fi
-    FOUND_SKUS=$(for f in "${RECORDER_FILES[@]}"; do
-        jq -r '.request.tags.sku // empty' "$f"
-    done | sort -u | grep -v '^$' || true)
+        FOUND_SKUS=$(for f in "${RECORDER_FILES[@]}"; do
+            jq -r '.request.tags.sku // empty' "$f"
+        done | sort -u | grep -v '^$' || true)
 
-    for expected_sku in "${EXPECTED_SKUS[@]}"; do
-        if echo "$FOUND_SKUS" | grep -q "$expected_sku"; then
-            pass "Expected SKU found: $expected_sku"
-        else
-            fail "Expected SKU missing: $expected_sku"
-        fi
-    done
-
-    # Verify no unexpected/garbage SKU values
-    UNEXPECTED=false
-    while IFS= read -r sku; do
-        if [[ -z "$sku" ]]; then
-            continue
-        fi
-        MATCHED=false
         for expected_sku in "${EXPECTED_SKUS[@]}"; do
-            if [[ "$sku" == "$expected_sku" ]]; then
-                MATCHED=true
-                break
+            if grep -qxF -- "$expected_sku" <<< "$FOUND_SKUS"; then
+                pass "Expected SKU found: $expected_sku"
+            else
+                fail "Expected SKU missing: $expected_sku"
             fi
         done
-        if [[ "$MATCHED" == "false" ]]; then
-            UNEXPECTED=true
-            fail "Unexpected SKU value: $sku"
-        fi
-    done <<< "$FOUND_SKUS"
 
-    if [[ "$UNEXPECTED" == "false" ]]; then
-        pass "No unexpected SKU values"
+        # Verify no unexpected/garbage SKU values
+        UNEXPECTED=false
+        while IFS= read -r sku; do
+            if [[ -z "$sku" ]]; then
+                continue
+            fi
+            MATCHED=false
+            for expected_sku in "${EXPECTED_SKUS[@]}"; do
+                if [[ "$sku" == "$expected_sku" ]]; then
+                    MATCHED=true
+                    break
+                fi
+            done
+            if [[ "$MATCHED" == "false" ]]; then
+                UNEXPECTED=true
+                fail "Unexpected SKU value: $sku"
+            fi
+        done <<< "$FOUND_SKUS"
+
+        if [[ "$UNEXPECTED" == "false" ]]; then
+            pass "No unexpected SKU values"
+        fi
     fi
 
     # Cross-check: EC2 Instance resources should have instance type SKUs
