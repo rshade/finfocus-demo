@@ -36,9 +36,9 @@ PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 POLICY_PACK_DIR="${HOME}/.finfocus/analyzer"
 POLICY_YAML="${POLICY_PACK_DIR}/PulumiPolicy.yaml"
-# Pulumi before 3.270 launches pulumi-analyzer-policy-finfocus for the 'finfocus'
-# policy runtime; 3.270+ launches the language host pulumi-language-finfocus.
-# Mirrors setupAnalyzerMode in finfocus-action.
+# Pulumi before 3.269 launches pulumi-analyzer-policy-finfocus for the 'finfocus'
+# policy runtime; 3.269+ launches the language host pulumi-language-finfocus
+# (pulumi/pulumi#24784). Mirrors setupAnalyzerMode in finfocus-action.
 POLICY_PACK_ENTRIES=(pulumi-analyzer-policy-finfocus pulumi-language-finfocus)
 LANGUAGE_HOST_MIN_VERSION="0.5.4"
 
@@ -63,6 +63,17 @@ info() {
   echo "==> $*"
 }
 
+# version_at_least HAVE WANT: true when dotted version HAVE >= WANT.
+# Compares numerically, without sort -V, which some sort builds lack.
+version_at_least() {
+  local h1 h2 h3 w1 w2 w3
+  IFS=. read -r h1 h2 h3 <<< "$1"
+  IFS=. read -r w1 w2 w3 <<< "$2"
+  if (( h1 != w1 )); then (( h1 > w1 )); return; fi
+  if (( h2 != w2 )); then (( h2 > w2 )); return; fi
+  (( h3 >= w3 ))
+}
+
 # ---------------------------------------------------------------------------
 # Locate finfocus binary
 # ---------------------------------------------------------------------------
@@ -79,7 +90,7 @@ info "Using finfocus: ${FINFOCUS}"
 
 FINFOCUS_VERSION="$("${FINFOCUS}" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
 [[ -n "${FINFOCUS_VERSION}" ]] || die "Could not read the version from '${FINFOCUS} --version'."
-if [[ "$(printf '%s\n' "${LANGUAGE_HOST_MIN_VERSION}" "${FINFOCUS_VERSION}" | sort -V | head -n 1)" != "${LANGUAGE_HOST_MIN_VERSION}" ]]; then
+if ! version_at_least "${FINFOCUS_VERSION}" "${LANGUAGE_HOST_MIN_VERSION}"; then
   die "finfocus ${FINFOCUS_VERSION} cannot run as pulumi-language-finfocus; v${LANGUAGE_HOST_MIN_VERSION}+ is required."
 fi
 info "finfocus version: ${FINFOCUS_VERSION}"
@@ -119,9 +130,38 @@ AWS_PUBLIC_SRC="${GLOBAL_PLUGINS_DIR}/aws-public"
 [[ -d "${AWS_PUBLIC_SRC}" ]] \
   || die "aws-public plugin not found at ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
 
-AWS_PUBLIC_VERSION="$(find "${AWS_PUBLIC_SRC}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1)"
+# Print installed aws-public version dirs, releases before prereleases, so the
+# stable sort below ranks v0.3.0 above v0.3.0-rc.1 as semver does.
+list_aws_public_versions() {
+  local version_dir name
+  local prereleases=()
+  for version_dir in "${AWS_PUBLIC_SRC}"/*/; do
+    [[ -d "${version_dir}" ]] || continue
+    name="$(basename "${version_dir}")"
+    if [[ "${name}" == *-* ]]; then
+      prereleases+=("${name}")
+    else
+      echo "${name}"
+    fi
+  done
+  if (( ${#prereleases[@]} > 0 )); then
+    printf '%s\n' "${prereleases[@]}"
+  fi
+}
+
+# Like the finfocus registry, use the highest vX.Y.Z dir that holds a plugin
+# binary.
+AWS_PUBLIC_VERSION=""
+while IFS= read -r candidate; do
+  for plugin_binary in "${AWS_PUBLIC_SRC}/${candidate}"/finfocus-plugin-*; do
+    if [[ -f "${plugin_binary}" ]]; then
+      AWS_PUBLIC_VERSION="${candidate}"
+      break 2
+    fi
+  done
+done < <(list_aws_public_versions | sort -s -t. -k1.2,1nr -k2,2nr -k3,3nr)
 [[ -n "${AWS_PUBLIC_VERSION}" ]] \
-  || die "No installed aws-public version under ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
+  || die "No aws-public version with a plugin binary under ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
 
 # Rebuild the demo plugin dir on every run so versions removed from the global
 # plugin dir do not linger as dangling symlinks.
@@ -138,17 +178,11 @@ dest_dir="${DEMO_HOME}/plugins/aws-public/${AWS_PUBLIC_VERSION}"
 mkdir -p "${dest_dir}"
 
 # Symlink binary and metadata; skip docs (README, LICENSE, CHANGELOG)
-linked_binary=false
 for src_file in "${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}"/finfocus-plugin-* \
   "${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}/plugin.metadata.json"; do
   [[ -f "${src_file}" ]] || continue
   ln -s "${src_file}" "${dest_dir}/$(basename "${src_file}")"
-  if [[ "$(basename "${src_file}")" == finfocus-plugin-* ]]; then
-    linked_binary=true
-  fi
 done
-[[ "${linked_binary}" == true ]] \
-  || die "No finfocus-plugin-* binary in ${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}. Reinstall: finfocus plugin install aws-public"
 
 # ---------------------------------------------------------------------------
 # Preflight checks

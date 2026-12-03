@@ -64,7 +64,7 @@ fails, let it fail visibly.
    - finfocus-action v2.1.1+ (finfocus-action#166) installs that entry, and
      only for finfocus v0.5.4+: an older finfocus fails when launched under
      that name, even on Pulumi 3.268.0. `scripts/run-analyzer-preview.sh`
-     installs both entries the same way
+     installs both entries and stops on a finfocus older than v0.5.4
    - Renovate bumps `pulumi-version` in `analyzer-mode.yml`. #14 and #15 were
      merged with the analyzer check red, which broke the weekly run until
      v2.1.1; don't merge a bump while that check is red
