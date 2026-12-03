@@ -166,7 +166,8 @@ verification that finfocus correctly enriches actual cost requests with
 - **finfocus binary** built (`make build` in the finfocus repo)
 - **aws-public plugin** installed (`finfocus plugin install aws-public`)
 - **recorder plugin** installed (`make install-recorder` in the finfocus repo)
-- **AWS credentials** configured (for `pulumi stack export`)
+- **Pulumi Cloud login** with access to the deployed `dev` stack, which the
+  script reads with `finfocus cost actual` and `pulumi stack export`
 - **pulumi CLI** on PATH
 - **jq** installed
 
@@ -183,14 +184,7 @@ Override the finfocus binary path if needed:
 FINFOCUS_BIN=/path/to/finfocus ./scripts/verify-tag-enrichment.sh
 ```
 
-If the stack uses an encrypted config passphrase:
-
-```bash
-export PULUMI_CONFIG_PASSPHRASE="your-passphrase"
-./scripts/verify-tag-enrichment.sh
-```
-
-### What It Tests (110 assertions)
+### What It Tests
 
 The script runs 11 test sections organized into four parts:
 
@@ -210,7 +204,7 @@ The script runs 11 test sections organized into four parts:
 | --- | --- |
 | 6 | Enriched tags in gRPC request: provider, resource_type, sku, region |
 | 7 | User-defined tags (e.g. Name) preserved alongside enriched tags |
-| 8 | SKU values match expected instance types from Pulumi.yaml |
+| 8 | SKU values match the instance and volume types in the `dev` stack state |
 
 **Part C -- Data quality checks on aws-public output:**
 
@@ -228,8 +222,10 @@ The script runs 11 test sections organized into four parts:
 ### Expected Output
 
 ```text
-ALL TESTS PASSED: 110/110
+ALL TESTS PASSED: N/N
 ```
+
+The assertion count depends on how many resources the `dev` stack holds.
 
 The script exits 0 on success, non-zero with the failure count on failure.
 Test 11 (projected cost) is informational -- it reports INFO rather than
@@ -237,8 +233,10 @@ FAIL when the stack has no pending changes.
 
 ### Implementation Details
 
-- The script clears `~/.finfocus/cache/cache.db` before the recorder pass
-  to ensure fresh plugin calls
+- The recorder pass runs with `FINFOCUS_CACHE_TTL=0`, so the cache is off
+  and every request reaches the recorder
+- Test 8 takes its expected SKUs from `pulumi stack export`, not from
+  `Pulumi.yaml`: this branch defines instances that are never deployed
 - Temporary output is written to `test_output/` and cleaned up on exit
 - The recorder pass uses `--adapter recorder` with mock responses enabled
 
