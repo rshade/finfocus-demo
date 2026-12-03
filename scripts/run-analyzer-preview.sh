@@ -13,6 +13,7 @@
 # Prerequisites:
 #   - finfocus v0.5.4+ binary (make build in finfocus repo)
 #   - aws-public plugin installed (finfocus plugin install aws-public)
+#   - jq on PATH
 #   - pulumi CLI on PATH
 #   - AWS credentials configured
 #
@@ -45,7 +46,7 @@ LANGUAGE_HOST_MIN_VERSION="0.5.4"
 # Demo-specific FINFOCUS_HOME — contains only the aws-public plugin (no recorder).
 # This keeps demo output clean by preventing the recorder plugin from loading.
 DEMO_HOME="${HOME}/.finfocus/demo"
-GLOBAL_PLUGINS_DIR="${HOME}/.finfocus/plugins"
+FINFOCUS_GLOBAL_HOME="${HOME}/.finfocus"
 
 PULUMI_CONFIG_PASSPHRASE="${PULUMI_CONFIG_PASSPHRASE:-}"
 FINFOCUS_LOG_LEVEL="${FINFOCUS_LOG_LEVEL:-warn}"
@@ -126,42 +127,17 @@ done
 # we get clean cost-only output.
 # ---------------------------------------------------------------------------
 
-AWS_PUBLIC_SRC="${GLOBAL_PLUGINS_DIR}/aws-public"
-[[ -d "${AWS_PUBLIC_SRC}" ]] \
-  || die "aws-public plugin not found at ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
-
-# Print installed aws-public version dirs, releases before prereleases, so the
-# stable sort below ranks v0.3.0 above v0.3.0-rc.1 as semver does.
-list_aws_public_versions() {
-  local version_dir name
-  local prereleases=()
-  for version_dir in "${AWS_PUBLIC_SRC}"/*/; do
-    [[ -d "${version_dir}" ]] || continue
-    name="$(basename "${version_dir}")"
-    if [[ "${name}" == *-* ]]; then
-      prereleases+=("${name}")
-    else
-      echo "${name}"
-    fi
-  done
-  if (( ${#prereleases[@]} > 0 )); then
-    printf '%s\n' "${prereleases[@]}"
-  fi
-}
-
-# Like the finfocus registry, use the highest vX.Y.Z dir that holds a plugin
-# binary.
-AWS_PUBLIC_VERSION=""
-while IFS= read -r candidate; do
-  for plugin_binary in "${AWS_PUBLIC_SRC}/${candidate}"/finfocus-plugin-*; do
-    if [[ -f "${plugin_binary}" ]]; then
-      AWS_PUBLIC_VERSION="${candidate}"
-      break 2
-    fi
-  done
-done < <(list_aws_public_versions | sort -s -t. -k1.2,1nr -k2,2nr -k3,3nr)
-[[ -n "${AWS_PUBLIC_VERSION}" ]] \
-  || die "No aws-public version with a plugin binary under ${AWS_PUBLIC_SRC}. Run: finfocus plugin install aws-public"
+# Ask finfocus which aws-public it would load from the global plugin dir, so
+# version precedence (releases over prereleases, rc.9 over rc.2, interrupted
+# reinstalls) follows the finfocus registry instead of a shell re-implementation.
+command -v jq &>/dev/null || die "jq not found on PATH."
+AWS_PUBLIC_PLUGIN="$(FINFOCUS_HOME="${FINFOCUS_GLOBAL_HOME}" "${FINFOCUS}" plugin list --output json \
+  | jq -r 'first(.[] | select(.name == "aws-public") | "\(.version)\t\(.path)") // empty')" \
+  || die "'finfocus plugin list' failed for ${FINFOCUS_GLOBAL_HOME}."
+[[ -n "${AWS_PUBLIC_PLUGIN}" ]] \
+  || die "aws-public plugin not found in ${FINFOCUS_GLOBAL_HOME}/plugins. Run: finfocus plugin install aws-public"
+IFS=$'\t' read -r AWS_PUBLIC_VERSION AWS_PUBLIC_BINARY <<< "${AWS_PUBLIC_PLUGIN}"
+AWS_PUBLIC_DIR="$(dirname "${AWS_PUBLIC_BINARY}")"
 
 # Rebuild the demo plugin dir on every run so versions removed from the global
 # plugin dir do not linger as dangling symlinks.
@@ -178,8 +154,7 @@ dest_dir="${DEMO_HOME}/plugins/aws-public/${AWS_PUBLIC_VERSION}"
 mkdir -p "${dest_dir}"
 
 # Symlink binary and metadata; skip docs (README, LICENSE, CHANGELOG)
-for src_file in "${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}"/finfocus-plugin-* \
-  "${AWS_PUBLIC_SRC}/${AWS_PUBLIC_VERSION}/plugin.metadata.json"; do
+for src_file in "${AWS_PUBLIC_DIR}"/finfocus-plugin-* "${AWS_PUBLIC_DIR}/plugin.metadata.json"; do
   [[ -f "${src_file}" ]] || continue
   ln -s "${src_file}" "${dest_dir}/$(basename "${src_file}")"
 done
