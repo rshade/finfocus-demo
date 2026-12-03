@@ -305,13 +305,9 @@ fi
 section "Recorder pass: capturing proto-level requests"
 
 echo "  Running: finfocus cost actual --stack $STACK --adapter recorder ..."
-# Clear cache to force fresh plugin calls (ensures recorder receives requests)
-CACHE_DB="${HOME}/.finfocus/cache/cache.db"
-if [[ -f "$CACHE_DB" ]]; then
-    rm -f "$CACHE_DB"
-    echo "  Cleared cache to ensure fresh recorder calls"
-fi
-
+# FINFOCUS_CACHE_TTL=0 disables the cache so every request reaches the recorder,
+# wherever FINFOCUS_HOME / FINFOCUS_CACHE_DIR put the cache file
+FINFOCUS_CACHE_TTL=0 \
 FINFOCUS_RECORDER_OUTPUT_DIR="$RECORD_DIR" \
 FINFOCUS_RECORDER_MOCK_RESPONSE="true" \
     "$FINFOCUS_BIN" cost actual --stack "$STACK" --output json \
@@ -414,8 +410,18 @@ fi
 section "Test 8: SKU values match expected instance types"
 
 if [[ "$RECORDER_OK" == "true" ]]; then
-    # Expected SKUs from Pulumi.yaml: t3.micro, t2.medium, t3.large, gp3
-    EXPECTED_SKUS=("t3.micro" "t2.medium" "t3.large" "gp3")
+    # Expected SKUs come from the deployed stack, not Pulumi.yaml: the branch
+    # being tested may define resources that were never deployed
+    mapfile -t EXPECTED_SKUS < <(pulumi stack export --stack "$STACK" | jq -r '
+        .deployment.resources[]
+        | if .type == "aws:ec2/instance:Instance" then .outputs.instanceType
+          elif .type == "aws:ebs/volume:Volume" then .outputs.type
+          else empty end' | sort -u)
+    if [[ ${#EXPECTED_SKUS[@]} -eq 0 ]]; then
+        fail "No instance or volume types found in 'pulumi stack export --stack $STACK'"
+    else
+        pass "Expected SKUs from stack state: ${EXPECTED_SKUS[*]}"
+    fi
     FOUND_SKUS=$(for f in "${RECORDER_FILES[@]}"; do
         jq -r '.request.tags.sku // empty' "$f"
     done | sort -u | grep -v '^$' || true)
