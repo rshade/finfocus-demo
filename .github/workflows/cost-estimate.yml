@@ -139,8 +139,11 @@ jobs:
           pulumi-plan-json: plan.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           install-plugins: aws-public
-          # The release job owns the PR comment
-          post-comment: "false"
+          # A tagged comment of its own, beside the release job's comment, so
+          # unreleased action changes show on the PR. Needs finfocus-action
+          # with comment-tag: without it this job would overwrite that comment.
+          post-comment: "true"
+          comment-tag: action-main
           debug: "true"
           include-recommendations: true
           budget-amount: 105
