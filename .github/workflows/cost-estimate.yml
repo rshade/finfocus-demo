@@ -115,7 +115,7 @@ jobs:
 
       - name: Run FinFocus Cost Estimation (release)
         if: matrix.channel == 'release'
-        uses: rshade/finfocus-action@v3.1.0
+        uses: rshade/finfocus-action@v3.1.1
         with:
           pulumi-plan-json: plan.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
