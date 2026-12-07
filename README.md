@@ -69,10 +69,13 @@ Each workflow runs:
 Each run has two jobs:
 
 - **`release`** uses the released action: an exact release tag in standard
-  mode and the `@v2` major tag in analyzer mode. This is what users get, and
-  it owns the PR comment
+  mode and the `@v3` major tag in analyzer mode. This is what users get, and
+  it owns the Cloud Cost Estimate comment
 - **`action-main`** uses `rshade/finfocus-action@main` as an early warning for
-  unreleased changes. It is allowed to fail without failing the run
+  unreleased changes. It is allowed to fail without failing the run. In
+  standard mode it posts a second Cloud Cost Estimate comment, labeled
+  `action-main`, so the PR shows the released and unreleased action side by
+  side
 
 ## Run It in Your Own Repository
 
