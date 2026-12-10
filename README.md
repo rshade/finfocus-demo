@@ -80,8 +80,7 @@ Each run has two jobs:
 ## Run It in Your Own Repository
 
 The workflows need an AWS role they can assume through GitHub OIDC. The role
-only needs read access, because `pulumi preview` looks up an AMI but creates
-nothing.
+only needs read access, because `pulumi preview` creates nothing.
 
 ### Step 1: Create the AWS OIDC Identity Provider
 
