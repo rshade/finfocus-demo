@@ -6,17 +6,10 @@ config:
   aws:region: us-east-1
 
 variables:
-  ami:
-    fn::invoke:
-      function: aws:ec2/getAmi:getAmi
-      arguments:
-        mostRecent: true
-        owners:
-          - amazon
-        filters:
-          - name: name
-            values:
-              - amzn2-ami-hvm-*-x86_64-gp2
+  # The AMI the deployed instances run (Amazon Linux 2, us-east-1). A lookup of
+  # the most recent image would replace both instances whenever Amazon
+  # publishes a new one, and a replacement starts their billing history over.
+  amiId: ami-03d34309a549afaf1
 
 resources:
   demo-vpc:
@@ -68,7 +61,7 @@ resources:
     type: aws:ec2:Instance
     properties:
       instanceType: t3.micro
-      ami: ${ami.id}
+      ami: ${amiId}
       subnetId: ${demo-subnet.id}
       vpcSecurityGroupIds:
         - ${demo-sg.id}
@@ -88,7 +81,7 @@ resources:
     type: aws:ec2:Instance
     properties:
       instanceType: t2.micro
-      ami: ${ami.id}
+      ami: ${amiId}
       subnetId: ${demo-subnet.id}
       vpcSecurityGroupIds:
         - ${demo-sg.id}
