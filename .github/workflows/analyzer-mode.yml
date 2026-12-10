@@ -40,7 +40,7 @@ jobs:
       - name: Install Pulumi CLI
         uses: pulumi/actions@v7
         with:
-          pulumi-version: 3.279.0
+          pulumi-version: 3.280.0
 
       # Previews run against the deployed dev stack in Pulumi Cloud. OIDC trades
       # the job's GitHub token for a short-lived Pulumi token, so no Pulumi token
@@ -85,7 +85,7 @@ jobs:
         with:
           command: preview
           stack-name: dev
-          pulumi-version: 3.279.0
+          pulumi-version: 3.280.0
           # Only the release job comments, and only on pull requests
           comment-on-pr: ${{ github.event_name == 'pull_request' && matrix.channel == 'release' }}
           # Explicitly pass the policy pack path for reliable integration
