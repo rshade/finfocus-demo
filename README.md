@@ -6,7 +6,8 @@
 Live demo of [finfocus-action](https://github.com/rshade/finfocus-action), a
 GitHub Action that estimates cloud costs for Pulumi changes and posts them on
 the pull request. It runs [finfocus](https://github.com/rshade/finfocus) with
-public AWS pricing, so it needs no billing access.
+public AWS pricing, so the workflows need no billing access. The deployed stack
+also has a real AWS bill, which the `aws-ce` plugin reads.
 
 ## See It in Action
 
@@ -36,6 +37,21 @@ On that PR you will find:
 The legacy resources give finfocus something to recommend: gp2 to gp3 and
 `t2` to `t3`. The `t3.micro` adds a Graviton recommendation.
 
+More resources cover cases that the baseline can't show:
+
+| Resource | What it covers |
+| :--- | :--- |
+| `demo-db` (Postgres, `db.t4g.micro`) | A database and its support dates |
+| `demo-alb` (internal load balancer) | Hourly plus usage pricing |
+| `demo-ip` (idle Elastic IP) | A public IPv4 charge |
+| `shared-name` (instance and volume) | Two resources with one logical name |
+| `stopped-instance` | An instance that bills only its root disk |
+| `west-instance` | A second region, `us-west-2` |
+
+At list price the whole stack costs about $63 a month. Keep it under $100. A NAT
+gateway (about $33) or a database on extended support (about $146 in fees) uses
+up most of that or goes over it.
+
 PR #1 changes it the way a real infrastructure PR would. It resizes the legacy
 instance to a `t2.large` and adds a `t3.large` instance, which give finfocus a
 larger change to price.
@@ -48,6 +64,22 @@ resources to report. The workflows only run `pulumi preview` against that
 stack, so a pull request's cost comment shows its change against what is
 actually deployed. No workflow runs `pulumi up`: the deployed stack changes only
 when someone deploys `main` outside CI.
+
+### Compare with the AWS Bill
+
+[`.finfocus/config.hujson`](.finfocus/config.hujson) takes list prices from
+`aws-public` and actual cost from `aws-ce`. With AWS credentials that allow
+`ce:GetCostAndUsageWithResources` and `ce:GetDimensionValues`:
+
+```bash
+finfocus plugin install aws-public
+finfocus plugin install aws-ce
+finfocus cost actual --stack dev --from YYYY-MM-DD
+```
+
+Use a `--from` date within the last 14 days, because AWS keeps per-resource cost
+for that long. AWS charges $0.01 for each Cost Explorer request. The workflows
+install `aws-ce` but don't ask for actual cost, so they make no such request.
 
 ## Workflows
 
@@ -152,7 +184,10 @@ logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
   `pulumi-language-finfocus` language host
   ([finfocus-action#166](https://github.com/rshade/finfocus-action/pull/166))
 - AWS OIDC provides short-lived credentials, so no static keys are stored
-- The `aws-public` plugin uses public AWS list prices
+- The `aws-public` plugin uses public AWS list prices, and `aws-ce` reads the
+  AWS bill
+- Deploying the stack also needs permission to create RDS instances, load
+  balancers, and Secrets Manager secrets
 - Local helper scripts for finfocus development (`run-analyzer-preview.sh`,
   `verify-tag-enrichment.sh`) live on the
   [PR #1 branch](https://github.com/rshade/finfocus-demo/tree/test-cost-chang/scripts)

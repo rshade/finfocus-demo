@@ -10,6 +10,9 @@ variables:
   # the most recent image would replace both instances whenever Amazon
   # publishes a new one, and a replacement starts their billing history over.
   amiId: ami-03d34309a549afaf1
+  # Amazon Linux 2023 for arm64, pinned for the same reason.
+  armAmiId: ami-0a15e136c1aadffe3
+  westArmAmiId: ami-071ffb30ef5c0985f
 
 resources:
   demo-vpc:
@@ -87,6 +90,151 @@ resources:
         - ${demo-sg.id}
       tags:
         Name: finfocus-legacy-instance
+
+  # Billing coverage: each resource below is a case the baseline cannot show.
+
+  demo-subnet-b:
+    type: aws:ec2:Subnet
+    properties:
+      vpcId: ${demo-vpc.id}
+      cidrBlock: '10.0.2.0/24'
+      availabilityZone: us-east-1b
+      tags:
+        Name: finfocus-demo-subnet-b
+
+  # A database. The final-snapshot and backup settings keep teardown simple.
+  # Extended support stays disabled: it costs about $146 a month here.
+  demo-db-subnets:
+    type: aws:rds:SubnetGroup
+    properties:
+      subnetIds:
+        - ${demo-subnet.id}
+        - ${demo-subnet-b.id}
+      tags:
+        Name: finfocus-demo-db-subnets
+
+  demo-db:
+    type: aws:rds:Instance
+    properties:
+      engine: postgres
+      engineVersion: '17'
+      engineLifecycleSupport: open-source-rds-extended-support-disabled
+      instanceClass: db.t4g.micro
+      allocatedStorage: 20
+      storageType: gp3
+      dbName: demo
+      username: demo
+      # RDS creates the password in Secrets Manager, so none is stored here.
+      manageMasterUserPassword: true
+      dbSubnetGroupName: ${demo-db-subnets.name}
+      vpcSecurityGroupIds:
+        - ${demo-sg.id}
+      publiclyAccessible: false
+      backupRetentionPeriod: 0
+      skipFinalSnapshot: true
+      tags:
+        Name: finfocus-demo-db
+
+  # Hourly plus usage pricing. Internal, so it adds no public IPv4 charge.
+  demo-alb:
+    type: aws:lb:LoadBalancer
+    properties:
+      internal: true
+      loadBalancerType: application
+      securityGroups:
+        - ${demo-sg.id}
+      subnets:
+        - ${demo-subnet.id}
+        - ${demo-subnet-b.id}
+      tags:
+        Name: finfocus-demo-alb
+
+  # A public IPv4 address, billed by the hour under its own id.
+  demo-ip:
+    type: aws:ec2:Eip
+    properties:
+      domain: vpc
+      tags:
+        Name: finfocus-demo-ip
+
+  # Two resources with one logical name: a report keyed by name mixes them up.
+  shared-name-instance:
+    type: aws:ec2:Instance
+    name: shared-name
+    properties:
+      instanceType: t4g.nano
+      ami: ${armAmiId}
+      subnetId: ${demo-subnet.id}
+      vpcSecurityGroupIds:
+        - ${demo-sg.id}
+      tags:
+        Name: finfocus-shared-name-instance
+
+  shared-name-volume:
+    type: aws:ebs:Volume
+    name: shared-name
+    properties:
+      availabilityZone: us-east-1a
+      size: 1
+      type: gp3
+      tags:
+        Name: finfocus-shared-name-volume
+
+  # A stopped instance costs only its root disk, so an estimate that assumes it
+  # always runs is wrong.
+  stopped-instance:
+    type: aws:ec2:Instance
+    properties:
+      instanceType: t4g.nano
+      ami: ${armAmiId}
+      subnetId: ${demo-subnet.id}
+      vpcSecurityGroupIds:
+        - ${demo-sg.id}
+      tags:
+        Name: finfocus-stopped-instance
+
+  stopped-instance-state:
+    type: aws:ec2transitgateway:InstanceState
+    properties:
+      instanceId: ${stopped-instance.id}
+      state: stopped
+
+  # A second region, through its own provider.
+  west:
+    type: pulumi:providers:aws
+    properties:
+      region: us-west-2
+
+  west-vpc:
+    type: aws:ec2:Vpc
+    properties:
+      cidrBlock: '10.1.0.0/16'
+      tags:
+        Name: finfocus-demo-west-vpc
+    options:
+      provider: ${west}
+
+  west-subnet:
+    type: aws:ec2:Subnet
+    properties:
+      vpcId: ${west-vpc.id}
+      cidrBlock: '10.1.1.0/24'
+      availabilityZone: us-west-2a
+      tags:
+        Name: finfocus-demo-west-subnet
+    options:
+      provider: ${west}
+
+  west-instance:
+    type: aws:ec2:Instance
+    properties:
+      instanceType: t4g.nano
+      ami: ${westArmAmiId}
+      subnetId: ${west-subnet.id}
+      tags:
+        Name: finfocus-demo-west-instance
+    options:
+      provider: ${west}
 
 outputs:
   instanceId: ${demo-instance.id}
