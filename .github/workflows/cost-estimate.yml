@@ -122,10 +122,11 @@ jobs:
         with:
           pulumi-plan-json: plan.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          install-plugins: aws-public,aws-ce
+          install-plugins: aws-public,aws-ce,scorer
           post-comment: "true"
           debug: "true"
           include-recommendations: true
+          enable-jev-scoring: true
           dismiss-recommendations: ${{ env.DISMISSED_RECOMMENDATIONS }}
           budget-amount: 105
           budget-currency: USD
@@ -135,6 +136,8 @@ jobs:
           estimate-spec: >-
             {"provider": "aws", "resource_type": "aws:ec2/instance:Instance",
             "properties": {"instanceType": "t3.large"}, "region": "us-east-1"}
+        env:
+          SCORER_API_KEY: ${{ secrets.SCORER_API_KEY }}
 
       - name: Run FinFocus Cost Estimation (finfocus-action@main, early warning)
         if: matrix.channel == 'action-main'
@@ -142,7 +145,7 @@ jobs:
         with:
           pulumi-plan-json: plan.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          install-plugins: aws-public,aws-ce
+          install-plugins: aws-public,aws-ce,scorer
           # A tagged comment of its own, beside the release job's comment, so
           # unreleased action changes show on the PR. Needs finfocus-action
           # with comment-tag: without it this job would overwrite that comment.
@@ -150,6 +153,7 @@ jobs:
           comment-tag: action-main
           debug: "true"
           include-recommendations: true
+          enable-jev-scoring: true
           dismiss-recommendations: ${{ env.DISMISSED_RECOMMENDATIONS }}
           budget-amount: 105
           budget-currency: USD
@@ -158,6 +162,8 @@ jobs:
           estimate-spec: >-
             {"provider": "aws", "resource_type": "aws:ec2/instance:Instance",
             "properties": {"instanceType": "t3.large"}, "region": "us-east-1"}
+        env:
+          SCORER_API_KEY: ${{ secrets.SCORER_API_KEY }}
 
       # The action hides dismissed recommendations from the comment without
       # a label, so the job summary is where they show.
@@ -168,7 +174,7 @@ jobs:
           set -euo pipefail
 
           finfocus cost recommendations --pulumi-json plan.json \
-            --include-dismissed --output json > recommendations.json
+            --include-dismissed --no-scoring --output json > recommendations.json
 
           # finfocus accepts any id. One that matches nothing has no savings.
           jq --argjson listed "$DISMISSED_RECOMMENDATIONS" '

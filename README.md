@@ -21,8 +21,8 @@ On that PR you will find:
 
 - A **Cloud Cost Estimate** comment from finfocus-action: monthly cost, budget
   status, top resources, optimization recommendations (for example `t2` to
-  `t3` and Graviton migrations), a what-if estimate, and sustainability
-  metrics
+  `t3` and Graviton migrations), each with risk and worth-acting scores, a
+  what-if estimate, and sustainability metrics
 - A **Pulumi preview** comment from analyzer mode, with cost diagnostics
   inline next to each resource
 - The workflow logs under **Checks**
@@ -39,6 +39,7 @@ request changes cost more than the $105 monthly budget. The same check passes on
 | Cost estimate comment | [Cloud Cost Estimate on PR #1][pr1] |
 | Budget status | [Cloud Cost Estimate on PR #1][pr1] |
 | Optimization recommendations | [Cloud Cost Estimate on PR #1][pr1] |
+| Recommendation scores | [Cloud Cost Estimate on PR #1][pr1] |
 | What-if estimate | [Cloud Cost Estimate on PR #1][pr1] |
 | Analyzer mode | [Pulumi preview on PR #1][pr1] |
 | Budget guardrail | [Fails on PR #1][checks], [passes on main][guard] |
@@ -46,13 +47,10 @@ request changes cost more than the $105 monthly budget. The same check passes on
 | Released and unreleased side by side | [PR #1 comments][pr1] |
 | Real AWS bill | [Compare with the AWS Bill](#compare-with-the-aws-bill) |
 
-Recommendation scoring is not shown yet ([issue #16][scoring]).
-
 [pr1]: https://github.com/rshade/finfocus-demo/pull/1
 [checks]: https://github.com/rshade/finfocus-demo/pull/1/checks
 [guard]: https://github.com/rshade/finfocus-demo/actions/workflows/budget-guardrail.yml?query=branch%3Amain
 [cost-runs]: https://github.com/rshade/finfocus-demo/actions/workflows/cost-estimate.yml
-[scoring]: https://github.com/rshade/finfocus-demo/issues/16
 
 ## How the Demo Is Set Up
 
@@ -207,11 +205,15 @@ Attach a read-only EC2 policy such as `AmazonEC2ReadOnlyAccess`.
 
 ### Step 3: Add the GitHub Secret
 
-Add this secret under **Settings → Secrets and variables → Actions**:
+Add these secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value |
 | :--- | :--- |
 | `AWS_ROLE_ARN` | `arn:aws:iam::YOUR_ACCOUNT_ID:role/YOUR_ROLE_NAME` |
+| `SCORER_API_KEY` (optional) | An API key from the TypeSafe console |
+
+Without the scorer key, the workflow still passes and recommendations show no
+scores.
 
 ### Step 4: Open a Pull Request
 
@@ -240,6 +242,9 @@ runner-level logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 - AWS OIDC provides short-lived credentials, so no static keys are stored
 - The `aws-public` plugin uses public AWS list prices, and `aws-ce` reads the
   AWS bill
+- Scores rank recommendations for review and never dismiss one. Scoring sends
+  recommendation data, with resource identifiers pseudonymized, to
+  [TypeSafe](https://typesafe.ai/)
 - Deploying the stack also needs permission to create RDS instances, load
   balancers, Secrets Manager secrets, and S3 buckets
 - Local helper scripts for finfocus development (`run-analyzer-preview.sh`,
