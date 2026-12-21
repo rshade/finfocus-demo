@@ -236,8 +236,27 @@ resources:
     options:
       provider: ${west}
 
+  # Storage billed only by use, so the estimate is $0 and the cost appears on
+  # the AWS bill. The file alone rounds to $0.00: scripts/fill-demo-bucket.sh
+  # adds enough data to bill. The file is unpriced, because AWS bills the bucket.
+  demo-bucket:
+    type: aws:s3:Bucket
+    properties:
+      forceDestroy: true
+      tags:
+        Name: finfocus-demo-bucket
+
+  demo-file:
+    type: aws:s3:BucketObjectv2
+    properties:
+      bucket: ${demo-bucket.id}
+      key: hello.txt
+      source:
+        fn::stringAsset: Hello from finfocus-demo
+
 outputs:
   instanceId: ${demo-instance.id}
   legacyInstanceId: ${legacy-instance.id}
   legacyVolumeId: ${legacy-volume.id}
   vpcId: ${demo-vpc.id}
+  bucketName: ${demo-bucket.id}

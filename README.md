@@ -47,6 +47,8 @@ More resources cover cases that the baseline can't show:
 | `shared-name` (instance and volume) | Two resources with one logical name |
 | `stopped-instance` | An instance that bills only its root disk |
 | `west-instance` | A second region, `us-west-2` |
+| `demo-bucket` (S3) | Storage billed by use: a $0 estimate, a real bill |
+| `demo-file` (S3 object) | A resource that finfocus lists as unpriced |
 
 At list price the whole stack costs about $63 a month. Keep it under $100. A NAT
 gateway (about $33) or a database on extended support (about $146 in fees) uses
@@ -80,6 +82,19 @@ finfocus cost actual --stack dev --from YYYY-MM-DD
 Use a `--from` date within the last 14 days, because AWS keeps per-resource cost
 for that long. AWS charges $0.01 for each Cost Explorer request. The workflows
 install `aws-ce` but don't ask for actual cost, so they make no such request.
+
+The bucket needs data before it costs anything you can see. After deploying the
+stack, run this once with AWS credentials that allow `s3:PutObject`,
+`s3:GetObject` and `s3:ListBucket` on the bucket:
+
+```bash
+scripts/fill-demo-bucket.sh
+```
+
+It stores 10 GiB, about $0.23 a month, by uploading 128 MiB and copying it inside
+S3. Allow about 48 hours for the cost to appear. It is under a cent a day, so use
+a `--from` date several days back. Per-resource cost must be turned on for S3 in
+the AWS Cost Management preferences.
 
 ## Workflows
 
@@ -187,7 +202,7 @@ logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 - The `aws-public` plugin uses public AWS list prices, and `aws-ce` reads the
   AWS bill
 - Deploying the stack also needs permission to create RDS instances, load
-  balancers, and Secrets Manager secrets
+  balancers, Secrets Manager secrets, and S3 buckets
 - Local helper scripts for finfocus development (`run-analyzer-preview.sh`,
   `verify-tag-enrichment.sh`) live on the
   [PR #1 branch](https://github.com/rshade/finfocus-demo/tree/test-cost-chang/scripts)
