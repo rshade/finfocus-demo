@@ -2,6 +2,7 @@
 
 [![Cost Estimate](https://github.com/rshade/finfocus-demo/actions/workflows/cost-estimate.yml/badge.svg?event=schedule)](https://github.com/rshade/finfocus-demo/actions/workflows/cost-estimate.yml)
 [![Analyzer Mode Demo](https://github.com/rshade/finfocus-demo/actions/workflows/analyzer-mode.yml/badge.svg?event=schedule)](https://github.com/rshade/finfocus-demo/actions/workflows/analyzer-mode.yml)
+[![Budget Guardrail](https://github.com/rshade/finfocus-demo/actions/workflows/budget-guardrail.yml/badge.svg?event=schedule)](https://github.com/rshade/finfocus-demo/actions/workflows/budget-guardrail.yml)
 
 Live demo of [finfocus-action](https://github.com/rshade/finfocus-action), a
 GitHub Action that estimates cloud costs for Pulumi changes and posts them on
@@ -13,7 +14,7 @@ also has a real AWS bill, which the `aws-ce` plugin reads.
 
 **[Pull request #1](https://github.com/rshade/finfocus-demo/pull/1)** is the
 demo. It stays open on purpose and will never merge: every push to it runs
-both workflows against real AWS APIs, so it doubles as the end-to-end test for
+the workflows against real AWS APIs, so it doubles as the end-to-end test for
 finfocus-action.
 
 On that PR you will find:
@@ -25,6 +26,33 @@ On that PR you will find:
 - A **Pulumi preview** comment from analyzer mode, with cost diagnostics
   inline next to each resource
 - The workflow logs under **Checks**
+- A **Budget Guardrail** check that is red on this pull request on purpose
+
+## Feature Gallery
+
+The Budget Guardrail check on PR #1 is red on purpose: the resources that pull
+request changes cost more than the $105 monthly budget. The same check passes on
+`main`.
+
+| Feature | Where to see it |
+| :--- | :--- |
+| Cost estimate comment | [Cloud Cost Estimate on PR #1][pr1] |
+| Budget status | [Cloud Cost Estimate on PR #1][pr1] |
+| Optimization recommendations | [Cloud Cost Estimate on PR #1][pr1] |
+| What-if estimate | [Cloud Cost Estimate on PR #1][pr1] |
+| Analyzer mode | [Pulumi preview on PR #1][pr1] |
+| Budget guardrail | [Fails on PR #1][checks], [passes on main][guard] |
+| Dismissed recommendation | [Cost Estimate job summary][cost-runs] |
+| Released and unreleased side by side | [PR #1 comments][pr1] |
+| Real AWS bill | [Compare with the AWS Bill](#compare-with-the-aws-bill) |
+
+Recommendation scoring is not shown yet ([issue #16][scoring]).
+
+[pr1]: https://github.com/rshade/finfocus-demo/pull/1
+[checks]: https://github.com/rshade/finfocus-demo/pull/1/checks
+[guard]: https://github.com/rshade/finfocus-demo/actions/workflows/budget-guardrail.yml?query=branch%3Amain
+[cost-runs]: https://github.com/rshade/finfocus-demo/actions/workflows/cost-estimate.yml
+[scoring]: https://github.com/rshade/finfocus-demo/issues/16
 
 ## How the Demo Is Set Up
 
@@ -80,8 +108,9 @@ finfocus cost actual --stack dev --from YYYY-MM-DD
 ```
 
 Use a `--from` date within the last 14 days, because AWS keeps per-resource cost
-for that long. AWS charges $0.01 for each Cost Explorer request. The workflows
-install `aws-ce` but don't ask for actual cost, so they make no such request.
+for that long. AWS charges $0.01 for each Cost Explorer request. The cost
+estimate workflow installs `aws-ce` but doesn't ask for actual cost, so it
+makes no such request.
 
 The bucket needs data before it costs anything you can see. After deploying the
 stack, run this once with AWS credentials that allow `s3:PutObject`,
@@ -104,16 +133,26 @@ the AWS Cost Management preferences.
 - **[`analyzer-mode.yml`](.github/workflows/analyzer-mode.yml)** (analyzer
   mode) installs finfocus as a Pulumi policy pack, so costs appear in the
   `pulumi preview` output
+- **[`budget-guardrail.yml`](.github/workflows/budget-guardrail.yml)** fails
+  when the resources a change touches cost $105 a month or more. It has one job,
+  uses only the released action, and posts no comment. It passes on `main`, which
+  changes nothing, and fails on PR #1 (about $129) on purpose. The budget status
+  in the cost comment is different: it counts the whole stack
 
 Each workflow runs:
 
-- **On pull requests** to `main`, which is how PR #1 gets its comments
+- **On pull requests** to `main`, which is how PR #1 gets its cost and
+  preview comments
 - **Weekly on a schedule** (Mondays 13:00 UTC) as a health check. The badges
-  above show the result. A red badge means the demo itself is broken: an
-  expired AWS role, a deleted secret, or a bad action release
+  above show that scheduled run on `main`
 - **On demand** from the Actions tab (`workflow_dispatch`)
 
-Each run has two jobs:
+A red Cost Estimate or Analyzer Mode badge means the demo itself is broken:
+an expired AWS role, a deleted secret, or a bad action release. Budget
+Guardrail passes on the scheduled `main` run, so a red guardrail badge means
+that run is broken. The check on PR #1 is red on purpose.
+
+`cost-estimate.yml` and `analyzer-mode.yml` each run two jobs:
 
 - **`release`** uses the released action: an exact release tag in standard
   mode and the `@v3` major tag in analyzer mode. This is what users get, and
@@ -183,8 +222,8 @@ Add this secret under **Settings → Secrets and variables → Actions**:
 
 ## Debugging
 
-Both workflows already set `debug: "true"` on the action. For runner-level
-logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
+The cost estimate workflow sets `debug: "true"` on the action. For
+runner-level logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 
 ## Notes
 
