@@ -1,0 +1,55 @@
+name: Live test
+on:
+  push:
+    branches: [live-test-v3.4.0]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+jobs:
+  bypass:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: cost
+        uses: rshade/finfocus-action@059ab44e9c661c6532ab4d9474834570623ea976
+        with:
+          pulumi-plan-json: live-test/plan.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          install-plugins: aws-public
+          include-recommendations: "false"
+          fail-on-cost-increase: 100USD
+          fail-on-carbon-increase: 10kg
+          bypass-label: live-cost-override
+      - if: always()
+        env:
+          BYPASSED: ${{ steps.cost.outputs.gate-bypassed }}
+          ACTOR: ${{ steps.cost.outputs.gate-bypass-actor }}
+          FAILURES: ${{ steps.cost.outputs.gate-failures }}
+        run: echo "RESULT bypassed=$BYPASSED actor=$ACTOR failures=$FAILURES"
+  drift:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: drift
+        uses: rshade/finfocus-action@059ab44e9c661c6532ab4d9474834570623ea976
+        with:
+          pulumi-state-json: live-test/state.json
+          state-only: "true"
+          drift-report: "true"
+          drift-report-key: live-test
+          include-anomalies: "true"
+          include-recommendations: "false"
+          post-comment: "false"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          install-plugins: aws-public
+      - if: always()
+        env:
+          NUMBER: ${{ steps.drift.outputs.drift-report-issue-number }}
+        run: echo "RESULT issue=$NUMBER"

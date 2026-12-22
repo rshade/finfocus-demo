@@ -1,0 +1,35 @@
+{
+  "version": 3,
+  "deployment": {
+    "manifest": {
+      "time": "2026-12-21T00:00:00Z",
+      "magic": "0000000000000000000000000000000000000000000000000000000000000000",
+      "version": "v3.100.0"
+    },
+    "resources": [
+      {
+        "urn": "urn:pulumi:dev::aws-simple::pulumi:pulumi:Stack::aws-simple-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack"
+      },
+      {
+        "urn": "urn:pulumi:dev::aws-simple::aws:ec2/instance:Instance::web",
+        "custom": true,
+        "id": "i-0123456789abcdef0",
+        "type": "aws:ec2/instance:Instance",
+        "inputs": {
+          "instanceType": "t3.micro",
+          "ami": "ami-0c55b159cbfafe1f0",
+          "region": "us-east-1"
+        },
+        "outputs": {
+          "id": "i-0123456789abcdef0",
+          "instanceType": "t3.micro",
+          "ami": "ami-0c55b159cbfafe1f0",
+          "region": "us-east-1"
+        },
+        "parent": "urn:pulumi:dev::aws-simple::pulumi:pulumi:Stack::aws-simple-dev"
+      }
+    ]
+  }
+}

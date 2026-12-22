@@ -1,0 +1,1 @@
+{"steps":[{"op":"create","urn":"urn:pulumi:dev::finfocus-live-test::aws:ec2/instance:Instance::web","newState":{"type":"aws:ec2/instance:Instance","urn":"urn:pulumi:dev::finfocus-live-test::aws:ec2/instance:Instance::web","inputs":{"instanceType":"m5.4xlarge","availabilityZone":"us-east-1a"}}}]}
