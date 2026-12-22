@@ -63,7 +63,7 @@ jobs:
         run: pulumi preview --json --non-interactive > plan.json
 
       - name: Run FinFocus budget check
-        uses: rshade/finfocus-action@v3.2.0
+        uses: rshade/finfocus-action@v3.3.0
         with:
           pulumi-plan-json: plan.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
