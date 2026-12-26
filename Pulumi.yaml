@@ -4,6 +4,7 @@ description: Demo project for finfocus-action cost estimation
 
 config:
   aws:region: us-east-1
+  azure-native:location: northcentralus
 
 variables:
   # The AMI the deployed instances run (Amazon Linux 2, us-east-1). A lookup of
@@ -253,6 +254,125 @@ resources:
       key: hello.txt
       source:
         fn::stringAsset: Hello from finfocus-demo
+
+  # A second cloud. azure-public prices these resources while aws-public prices
+  # the ones above. The VMs have no public IP address and nobody holds the
+  # private key: they are only here to be priced.
+  azure-group:
+    type: azure-native:resources:ResourceGroup
+    properties:
+      resourceGroupName: finfocus-demo
+
+  azure-network:
+    type: azure-native:network:VirtualNetwork
+    properties:
+      resourceGroupName: ${azure-group.name}
+      virtualNetworkName: finfocus-demo
+      addressSpace:
+        addressPrefixes:
+          - 10.2.0.0/16
+
+  azure-subnet:
+    type: azure-native:network:Subnet
+    properties:
+      resourceGroupName: ${azure-group.name}
+      virtualNetworkName: ${azure-network.name}
+      subnetName: finfocus-demo
+      addressPrefix: 10.2.1.0/24
+      defaultOutboundAccess: false
+
+  azure-nic:
+    type: azure-native:network:NetworkInterface
+    properties:
+      resourceGroupName: ${azure-group.name}
+      networkInterfaceName: finfocus-demo
+      ipConfigurations:
+        - name: internal
+          privateIPAllocationMethod: Dynamic
+          subnet:
+            id: ${azure-subnet.id}
+
+  azure-vm:
+    type: azure-native:compute:VirtualMachine
+    properties:
+      resourceGroupName: ${azure-group.name}
+      vmName: finfocus-demo-vm
+      hardwareProfile:
+        vmSize: Standard_B2pts_v2
+      networkProfile:
+        networkInterfaces:
+          - id: ${azure-nic.id}
+            primary: true
+      osProfile:
+        computerName: finfocus-demo-vm
+        adminUsername: demo
+        linuxConfiguration:
+          disablePasswordAuthentication: true
+          ssh:
+            publicKeys:
+              - path: /home/demo/.ssh/authorized_keys
+                keyData: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC3kHmL1kcgDoHjYrRByZm63pmnW1ec3anqB8FPGuSA7 finfocus-demo-no-login
+      storageProfile:
+        imageReference:
+          publisher: Canonical
+          offer: ubuntu-24_04-lts
+          sku: server-arm64
+          version: latest
+        osDisk:
+          name: finfocus-demo-vm
+          createOption: FromImage
+          deleteOption: Delete
+          managedDisk:
+            storageAccountType: Standard_LRS
+      tags:
+        Name: finfocus-demo-vm
+
+  # Azure retires the B series on 2028-11-15, so finfocus warns about this scale
+  # set. It has no instances, so it costs nothing. Azure refuses new B1ls VMs in
+  # some subscriptions but accepts an empty scale set.
+  azure-legacy-scale-set:
+    type: azure-native:compute:VirtualMachineScaleSet
+    properties:
+      resourceGroupName: ${azure-group.name}
+      vmScaleSetName: finfocus-legacy
+      orchestrationMode: Uniform
+      overprovision: false
+      sku:
+        name: Standard_B1ls
+        tier: Standard
+        capacity: 0
+      upgradePolicy:
+        mode: Manual
+      virtualMachineProfile:
+        networkProfile:
+          networkInterfaceConfigurations:
+            - name: internal
+              primary: true
+              ipConfigurations:
+                - name: internal
+                  subnet:
+                    id: ${azure-subnet.id}
+        osProfile:
+          computerNamePrefix: legacy
+          adminUsername: demo
+          linuxConfiguration:
+            disablePasswordAuthentication: true
+            ssh:
+              publicKeys:
+                - path: /home/demo/.ssh/authorized_keys
+                  keyData: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC3kHmL1kcgDoHjYrRByZm63pmnW1ec3anqB8FPGuSA7 finfocus-demo-no-login
+        storageProfile:
+          imageReference:
+            publisher: Canonical
+            offer: ubuntu-24_04-lts
+            sku: server
+            version: latest
+          osDisk:
+            createOption: FromImage
+            managedDisk:
+              storageAccountType: Standard_LRS
+      tags:
+        Name: finfocus-legacy-scale-set
 
 outputs:
   instanceId: ${demo-instance.id}

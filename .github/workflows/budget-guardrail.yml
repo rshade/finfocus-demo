@@ -9,7 +9,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    # Weekly health check: catches an expired AWS role, a deleted secret, or a broken release
+    # Weekly health check: catches a broken AWS or Azure login, a deleted secret, or a broken release
     - cron: '0 13 * * 1'
   workflow_dispatch:
 
@@ -51,8 +51,19 @@ jobs:
           # A personal token reaches the whole account; keep it short-lived
           token-expiration: 1800
 
-      - name: Install AWS Pulumi plugin
-        run: pulumi plugin install resource aws 7.51.1
+      # The preview reads Azure too. Pulumi ESC trades the Pulumi login for a
+      # short-lived, read-only Azure login, so no Azure secret is stored.
+      - name: Log in to Azure through Pulumi ESC
+        uses: pulumi/esc-action@v4
+        with:
+          environment: ${{ secrets.PULUMI_ORG }}/finfocus-demo/azure
+          export-environment-variables: ARM_USE_OIDC,ARM_CLIENT_ID,ARM_TENANT_ID,ARM_SUBSCRIPTION_ID,ARM_OIDC_TOKEN
+          fail-on-missing: true
+
+      - name: Install Pulumi provider plugins
+        run: |
+          pulumi plugin install resource aws 7.51.1
+          pulumi plugin install resource azure-native 3.32.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -67,7 +78,7 @@ jobs:
         with:
           pulumi-plan-json: plan.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          install-plugins: aws-public
+          install-plugins: aws-public,azure-public
           post-comment: "false"
           include-recommendations: "false"
           budget-amount: 105
