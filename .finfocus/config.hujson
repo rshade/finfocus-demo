@@ -1,9 +1,11 @@
 {
-  // List prices come from aws-public and the real bill from aws-ce. Leaving
+  // List prices come from aws-public and azure-public, one plugin per cloud,
+  // and the real AWS bill from aws-ce. Leaving
   // Recommendations off aws-ce avoids extra billed Cost Explorer requests.
   "routing": {
     "plugins": [
       {"name": "aws-public", "features": ["ProjectedCosts", "Recommendations"], "priority": 20},
+      {"name": "azure-public", "features": ["ProjectedCosts", "Recommendations"], "priority": 20},
       {"name": "aws-ce", "features": ["ActualCosts"], "priority": 10},
     ],
   },
