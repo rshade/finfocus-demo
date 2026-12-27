@@ -64,12 +64,11 @@ jobs:
           # A personal token reaches the whole account; keep it short-lived
           token-expiration: 1800
 
-      # The preview reads Azure too. Pulumi ESC trades the Pulumi login for a
-      # short-lived, read-only Azure login, so no Azure secret is stored.
-      - name: Log in to Azure through Pulumi ESC
+      # The preview reads Azure too. This login is short-lived and read-only.
+      - name: Log in to Azure
         uses: pulumi/esc-action@v4
         with:
-          environment: ${{ secrets.PULUMI_ORG }}/finfocus-demo/azure
+          environment: ${{ secrets.AZURE_LOGIN_ENVIRONMENT }}
           export-environment-variables: ARM_USE_OIDC,ARM_CLIENT_ID,ARM_TENANT_ID,ARM_SUBSCRIPTION_ID,ARM_OIDC_TOKEN
           fail-on-missing: true
 

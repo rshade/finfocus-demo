@@ -193,9 +193,8 @@ that run is broken. The check on PR #1 is red on purpose.
 ## Run It in Your Own Repository
 
 The workflows need an AWS role they can assume through GitHub OIDC and an Azure
-app that Pulumi ESC can sign in as. Both only need read access, because
-`pulumi preview` creates nothing. They also log in to Pulumi Cloud, as described
-in [Notes](#notes).
+login. Both only need read access, because `pulumi preview` creates nothing. They
+also log in to Pulumi Cloud, as described in [Notes](#notes).
 
 ### Step 1: Create the AWS OIDC Identity Provider
 
@@ -234,52 +233,15 @@ Create an IAM role with this trust policy (replace the account ID and repo):
 
 Attach a read-only EC2 policy such as `AmazonEC2ReadOnlyAccess`.
 
-### Step 3: Set Up the Azure Login
+### Step 3: Choose Whether to Keep Azure
 
-[Pulumi ESC](https://www.pulumi.com/docs/esc/) gives each workflow run a
-short-lived Azure login through OIDC. In Microsoft Entra ID:
+The Azure resources need a read-only Azure login of your own. To run the demo on
+AWS only:
 
-1. Create an app registration, with no client secret
-2. Add a federated credential of type **Other issuer**:
-   - Issuer: `https://api.pulumi.com/oidc`
-   - Subject:
-     `pulumi:environments:pulumi.organization.login:YOUR_PULUMI_ORG:currentEnvironment.name:finfocus-demo/azure`
-   - Audience: `azure:YOUR_PULUMI_ORG`
-3. Give the app the **Reader** role on your subscription, and nothing more
-
-Then create the ESC environment `finfocus-demo/azure` with this definition:
-
-```yaml
-values:
-  azure:
-    clientId:
-      fn::secret: YOUR_CLIENT_ID
-    tenantId:
-      fn::secret: YOUR_TENANT_ID
-    subscriptionId:
-      fn::secret: YOUR_SUBSCRIPTION_ID
-    login:
-      fn::open::azure-login:
-        clientId: ${azure.clientId}
-        tenantId: ${azure.tenantId}
-        subscriptionId: ${azure.subscriptionId}
-        oidc: true
-        subjectAttributes:
-          - currentEnvironment.name
-  environmentVariables:
-    ARM_USE_OIDC: 'true'
-    ARM_CLIENT_ID: ${azure.clientId}
-    ARM_TENANT_ID: ${azure.tenantId}
-    ARM_SUBSCRIPTION_ID: ${azure.subscriptionId}
-    ARM_OIDC_TOKEN: ${azure.login.oidc.token}
-```
-
-The IDs aren't credentials, but `fn::secret` keeps them out of public workflow
-logs. `subjectAttributes` must match the federated credential's subject.
-
-The workflows open the environment with
-[`pulumi/esc-action`](https://github.com/pulumi/esc-action). Don't import it in
-`Pulumi.dev.yaml`: `pulumi up` would then use the read-only login and fail.
+1. Remove the `azure-` resources and the `azure-native:location` setting from
+   `Pulumi.yaml`
+2. Remove the **Log in to Azure** step, the `azure-native` plugin and
+   `azure-public` from the three workflows
 
 ### Step 4: Add the GitHub Secrets
 
@@ -289,6 +251,7 @@ Add these secrets under **Settings → Secrets and variables → Actions**:
 | :--- | :--- |
 | `AWS_ROLE_ARN` | `arn:aws:iam::YOUR_ACCOUNT_ID:role/YOUR_ROLE_NAME` |
 | `PULUMI_ORG` | Your Pulumi Cloud organization |
+| `AZURE_LOGIN_ENVIRONMENT` | The environment that provides the Azure login, if you keep Azure |
 | `SCORER_API_KEY` (optional) | An API key from the TypeSafe console |
 
 Without the scorer key, the workflow still passes and recommendations show no
