@@ -4,7 +4,7 @@ pulumi = "3.283.0"
 # older Pulumi installed for another project leaves a mise shim for it on PATH
 # that fails. Don't use PULUMI_IGNORE_AMBIENT_PLUGINS for this: it also hides
 # pulumi-language-finfocus, which analyzer mode finds on PATH.
-"github:pulumi/pulumi-yaml" = "1.39.2"
+"github:pulumi/pulumi-yaml" = "1.41.1"
 # Node is here to provide the npm backend that installs the markdownlint CLIs
 # below and to build the docs site (docs/).
 node = "26"
