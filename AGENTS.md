@@ -11,6 +11,8 @@ cost estimation. It serves as both a demo and a testing ground for the action.
 - **finfocus**: `../finfocus` - The CLI tool that performs cost analysis
 - **finfocus-plugin-aws-public**: `../finfocus-plugin-aws-public` - AWS
   pricing plugin
+- **finfocus-plugin-azure-public**: `../finfocus-plugin-azure-public` - Azure
+  pricing plugin
 
 ## Workflow Overview
 
@@ -20,11 +22,11 @@ The cost estimation workflow (`cost-estimate.yml`) does the following:
 2. Configure AWS credentials via OIDC
 3. Install Pulumi CLI
 4. Log in to Pulumi Cloud via OIDC (`pulumi/auth-actions`) and select the
-   deployed `dev` stack
+   deployed `dev` stack, then get a short-lived, read-only Azure login
 5. Run `pulumi preview --json` against that stack to generate plan
 6. Run `finfocus-action` which:
    - Downloads and installs `finfocus` CLI
-   - Installs plugins (e.g., `aws-public`)
+   - Installs plugins (e.g., `aws-public` and `azure-public`)
    - Runs cost analysis on the plan JSON
    - Posts a comment to the PR
 
@@ -40,6 +42,8 @@ fails, let it fail visibly.
 
 1. **Pulumi Preview Fails**
    - Check AWS OIDC credentials are configured
+   - Check the Azure login step. The Azure provider needs credentials even for a
+     preview
    - A failed Pulumi Cloud login means the `PULUMI_ORG` secret is missing or
      the Pulumi Cloud OIDC issuer policy does not allow the run's subject
      (`repo:rshade/finfocus-demo:pull_request` or `...:ref:refs/heads/main`).
@@ -100,8 +104,8 @@ After making changes to `finfocus-action`:
 1. Rebuild the dist: `cd ../finfocus-action && npm run build`
 2. `dist/` is committed on `main`; release-please cuts releases and moves the
    `v3` / `v3.x` / `v3.x.y` tags
-3. `cost-estimate.yml` pins an exact release (`@v3.1.0`); `analyzer-mode.yml`
-   tracks the major tag (`@v3`). Renovate bumps both
+3. `cost-estimate.yml` and `budget-guardrail.yml` pin an exact release, which
+   Renovate bumps; `analyzer-mode.yml` tracks the major tag (`@v3`)
 
 ### Breaking Changes
 
@@ -124,7 +128,9 @@ legacy: finfocus converts it to `config.hujson` once, then ignores it.
 Because this repo has a `Pulumi.yaml`, finfocus also reads `.finfocus/` in the
 repo as a project overlay (`config.hujson`, or `config.yaml` when that is the
 only file). An overlay replaces whole top-level sections (`cost`, `plugins`,
-`scoring`, ...) of the config the action writes, so don't commit one.
+`scoring`, ...) of the config the action writes. The committed
+`.finfocus/config.hujson` holds only `routing`, which the action doesn't write.
+Don't add other sections to it.
 `installed_plugins` is not an overlay key; finfocus finds plugins by scanning
 `$FINFOCUS_HOME/plugins/`.
 
@@ -139,8 +145,9 @@ VERSION="${VERSION#v}"
 BASE=https://github.com/rshade/finfocus/releases/download
 curl -sL "$BASE/v$VERSION/finfocus-v$VERSION-linux-amd64.tar.gz" | tar xz
 
-# Install plugin
+# Install one pricing plugin per cloud
 ./finfocus plugin install aws-public
+./finfocus plugin install azure-public
 
 # Generate Pulumi plan
 pulumi preview --json > plan.json
@@ -149,12 +156,21 @@ pulumi preview --json > plan.json
 ./finfocus cost projected --pulumi-json plan.json --output json
 ```
 
+## Public Repository
+
+This repository and its workflow logs are public. Never write account IDs,
+login details or the names of private login environments in files, pull
+requests or comments.
+
 ## Files
 
-- `Pulumi.yaml` - Pulumi program defining AWS infrastructure
+- `Pulumi.yaml` - Pulumi program defining AWS and Azure infrastructure
 - `Pulumi.dev.yaml` - Stack configuration for dev environment
 - `.github/workflows/cost-estimate.yml` - CI workflow for cost estimation
 - `.github/workflows/analyzer-mode.yml` - CI workflow for analyzer mode testing
+- `.github/workflows/budget-guardrail.yml` - CI check that fails when a change
+  goes over the budget
+- `.finfocus/config.hujson` - Which plugin answers which kind of cost request
 - `scripts/run-analyzer-preview.sh` - Local `pulumi preview` with the finfocus
   analyzer, using only the newest installed `aws-public` plugin
 - `scripts/verify-tag-enrichment.sh` - Local E2E check of tag enrichment
