@@ -1,0 +1,18 @@
+[tools]
+pulumi = "3.283.0"
+# Pulumi 3.283.0 does not bundle the YAML language host. Without this pin, an
+# older Pulumi installed for another project leaves a mise shim for it on PATH
+# that fails. Don't use PULUMI_IGNORE_AMBIENT_PLUGINS for this: it also hides
+# pulumi-language-finfocus, which analyzer mode finds on PATH.
+"github:pulumi/pulumi-yaml" = "1.39.2"
+# Node is here to provide the npm backend that installs the markdownlint CLIs
+# below and to build the docs site (docs/).
+node = "26"
+
+# Same pin as the `ensure-markdownlint` target in the Makefile.
+"npm:markdownlint-cli" = "0.50.1"
+
+# `make docs-lint` invokes markdownlint-cli2 against docs/**/*.md with
+# docs/.markdownlint-cli2.jsonc. The Makefile's ensure-markdownlint-cli2
+# installs latest; this pin is what agents and editors should resolve.
+"npm:markdownlint-cli2" = "0.25.0"
