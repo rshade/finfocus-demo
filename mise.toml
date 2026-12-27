@@ -5,14 +5,9 @@ pulumi = "3.283.0"
 # that fails. Don't use PULUMI_IGNORE_AMBIENT_PLUGINS for this: it also hides
 # pulumi-language-finfocus, which analyzer mode finds on PATH.
 "github:pulumi/pulumi-yaml" = "1.39.2"
-# Node is here to provide the npm backend that installs the markdownlint CLIs
-# below and to build the docs site (docs/).
+# Node provides the npm backend that installs the markdownlint CLIs below.
 node = "26"
 
-# Same pin as the `ensure-markdownlint` target in the Makefile.
+# Markdown linters for README.md. Nothing in CI runs them.
 "npm:markdownlint-cli" = "0.50.1"
-
-# `make docs-lint` invokes markdownlint-cli2 against docs/**/*.md with
-# docs/.markdownlint-cli2.jsonc. The Makefile's ensure-markdownlint-cli2
-# installs latest; this pin is what agents and editors should resolve.
 "npm:markdownlint-cli2" = "0.25.0"
