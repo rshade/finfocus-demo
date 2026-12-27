@@ -7,8 +7,8 @@
 Live demo of [finfocus-action](https://github.com/rshade/finfocus-action), a
 GitHub Action that estimates cloud costs for Pulumi changes and posts them on
 the pull request. It runs [finfocus](https://github.com/rshade/finfocus) with
-public AWS pricing, so the workflows need no billing access. The deployed stack
-also has a real AWS bill, which the `aws-ce` plugin reads.
+public AWS and Azure pricing, so the workflows need no billing access. The
+deployed stack also has a real AWS bill, which the `aws-ce` plugin reads.
 
 ## See It in Action
 
@@ -45,6 +45,7 @@ request changes cost more than the $105 monthly budget. The same check passes on
 | Budget guardrail | [Fails on PR #1][checks], [passes on main][guard] |
 | Dismissed recommendation | [Cost Estimate job summary][cost-runs] |
 | Released and unreleased side by side | [PR #1 comments][pr1] |
+| Two clouds in one estimate | [One Stack, Two Clouds](#one-stack-two-clouds) |
 | Real AWS bill | [Compare with the AWS Bill](#compare-with-the-aws-bill) |
 
 [pr1]: https://github.com/rshade/finfocus-demo/pull/1
@@ -54,7 +55,7 @@ request changes cost more than the $105 monthly budget. The same check passes on
 
 ## How the Demo Is Set Up
 
-`main` holds a small baseline Pulumi YAML program in `us-east-1`:
+`main` holds a small baseline Pulumi YAML program in AWS `us-east-1`:
 
 - VPC, subnet and security group
 - 20 GB gp3 EBS volume and a `t3.micro` EC2 instance
@@ -76,13 +77,38 @@ More resources cover cases that the baseline can't show:
 | `demo-bucket` (S3) | Storage billed by use: a $0 estimate, a real bill |
 | `demo-file` (S3 object) | A resource that finfocus lists as unpriced |
 
-At list price the whole stack costs about $63 a month. Keep it under $100. A NAT
+At list price the whole stack costs about $73 a month: about $65 on AWS and $8 on
+Azure. The Azure part is the VM at $6.13 and its disk at about $1.54, which
+`azure-public` doesn't add to the estimate. Keep the stack under $100. A NAT
 gateway (about $33) or a database on extended support (about $146 in fees) uses
 up most of that or goes over it.
 
 PR #1 changes it the way a real infrastructure PR would. It resizes the legacy
 instance to a `t2.large` and adds a `t3.large` instance, which give finfocus a
 larger change to price.
+
+### One Stack, Two Clouds
+
+The same Pulumi program also has Azure resources in `northcentralus`:
+
+| Resource | What it covers |
+| :--- | :--- |
+| `azure-vm` (`Standard_B2pts_v2`) | A second cloud, priced by a second plugin |
+| `azure-legacy-scale-set` (`Standard_B1ls`, no instances) | A VM series that Azure retires on 2028-11-15 |
+| Resource group, network, subnet and network interface | Azure resources with no direct charge |
+
+finfocus itself holds no cloud prices. It reads the Pulumi preview, sends each
+resource to the plugin for its cloud, and combines the answers into one total,
+one budget and one list of recommendations:
+
+```text
+pulumi preview ──> finfocus ──┬──> aws-public    (AWS list prices)
+                              ├──> azure-public  (Azure list prices)
+                              └──> aws-ce        (AWS bill, actual cost only)
+```
+
+The scale set has no instances, so it costs nothing, but finfocus still warns
+about its VM series.
 
 ### The Deployed Stack
 
@@ -92,6 +118,9 @@ resources to report. The workflows only run `pulumi preview` against that
 stack, so a pull request's cost comment shows its change against what is
 actually deployed. No workflow runs `pulumi up`: the deployed stack changes only
 when someone deploys `main` outside CI.
+
+To deploy, sign in to AWS and run `az login` first. The Azure login that the
+workflows use is read-only, so it can't deploy.
 
 ### Compare with the AWS Bill
 
@@ -146,7 +175,7 @@ Each workflow runs:
 - **On demand** from the Actions tab (`workflow_dispatch`)
 
 A red Cost Estimate or Analyzer Mode badge means the demo itself is broken:
-an expired AWS role, a deleted secret, or a bad action release. Budget
+a broken AWS or Azure login, a deleted secret, or a bad action release. Budget
 Guardrail passes on the scheduled `main` run, so a red guardrail badge means
 that run is broken. The check on PR #1 is red on purpose.
 
@@ -163,8 +192,10 @@ that run is broken. The check on PR #1 is red on purpose.
 
 ## Run It in Your Own Repository
 
-The workflows need an AWS role they can assume through GitHub OIDC. The role
-only needs read access, because `pulumi preview` creates nothing.
+The workflows need an AWS role they can assume through GitHub OIDC and an Azure
+app that Pulumi ESC can sign in as. Both only need read access, because
+`pulumi preview` creates nothing. They also log in to Pulumi Cloud, as described
+in [Notes](#notes).
 
 ### Step 1: Create the AWS OIDC Identity Provider
 
@@ -203,19 +234,67 @@ Create an IAM role with this trust policy (replace the account ID and repo):
 
 Attach a read-only EC2 policy such as `AmazonEC2ReadOnlyAccess`.
 
-### Step 3: Add the GitHub Secret
+### Step 3: Set Up the Azure Login
+
+[Pulumi ESC](https://www.pulumi.com/docs/esc/) gives each workflow run a
+short-lived Azure login through OIDC. In Microsoft Entra ID:
+
+1. Create an app registration, with no client secret
+2. Add a federated credential of type **Other issuer**:
+   - Issuer: `https://api.pulumi.com/oidc`
+   - Subject:
+     `pulumi:environments:pulumi.organization.login:YOUR_PULUMI_ORG:currentEnvironment.name:finfocus-demo/azure`
+   - Audience: `azure:YOUR_PULUMI_ORG`
+3. Give the app the **Reader** role on your subscription, and nothing more
+
+Then create the ESC environment `finfocus-demo/azure` with this definition:
+
+```yaml
+values:
+  azure:
+    clientId:
+      fn::secret: YOUR_CLIENT_ID
+    tenantId:
+      fn::secret: YOUR_TENANT_ID
+    subscriptionId:
+      fn::secret: YOUR_SUBSCRIPTION_ID
+    login:
+      fn::open::azure-login:
+        clientId: ${azure.clientId}
+        tenantId: ${azure.tenantId}
+        subscriptionId: ${azure.subscriptionId}
+        oidc: true
+        subjectAttributes:
+          - currentEnvironment.name
+  environmentVariables:
+    ARM_USE_OIDC: 'true'
+    ARM_CLIENT_ID: ${azure.clientId}
+    ARM_TENANT_ID: ${azure.tenantId}
+    ARM_SUBSCRIPTION_ID: ${azure.subscriptionId}
+    ARM_OIDC_TOKEN: ${azure.login.oidc.token}
+```
+
+The IDs aren't credentials, but `fn::secret` keeps them out of public workflow
+logs. `subjectAttributes` must match the federated credential's subject.
+
+The workflows open the environment with
+[`pulumi/esc-action`](https://github.com/pulumi/esc-action). Don't import it in
+`Pulumi.dev.yaml`: `pulumi up` would then use the read-only login and fail.
+
+### Step 4: Add the GitHub Secrets
 
 Add these secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value |
 | :--- | :--- |
 | `AWS_ROLE_ARN` | `arn:aws:iam::YOUR_ACCOUNT_ID:role/YOUR_ROLE_NAME` |
+| `PULUMI_ORG` | Your Pulumi Cloud organization |
 | `SCORER_API_KEY` (optional) | An API key from the TypeSafe console |
 
 Without the scorer key, the workflow still passes and recommendations show no
 scores.
 
-### Step 4: Open a Pull Request
+### Step 5: Open a Pull Request
 
 1. Push this repository's contents to `main` of your repository
 2. On a branch, change something in `Pulumi.yaml`, for example
@@ -239,9 +318,10 @@ runner-level logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
   later and finfocus v0.5.4 or later, which install the
   `pulumi-language-finfocus` language host
   ([finfocus-action#166](https://github.com/rshade/finfocus-action/pull/166))
-- AWS OIDC provides short-lived credentials, so no static keys are stored
-- The `aws-public` plugin uses public AWS list prices, and `aws-ce` reads the
-  AWS bill
+- AWS and Azure logins are short-lived and use OIDC, so no static keys are
+  stored
+- The `aws-public` and `azure-public` plugins use public list prices, and
+  `aws-ce` reads the AWS bill
 - Scores rank recommendations for review and never dismiss one. Scoring sends
   recommendation data, with resource identifiers pseudonymized, to
   [TypeSafe](https://typesafe.ai/)
@@ -256,3 +336,4 @@ runner-level logs as well, set the `ACTIONS_STEP_DEBUG` secret to `true`.
 - [finfocus-action](https://github.com/rshade/finfocus-action)
 - [finfocus](https://github.com/rshade/finfocus)
 - [finfocus-plugin-aws-public](https://github.com/rshade/finfocus-plugin-aws-public)
+- [finfocus-plugin-azure-public](https://github.com/rshade/finfocus-plugin-azure-public)
